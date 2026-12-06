@@ -1,0 +1,531 @@
+// 무한 캔버스. Figma처럼: 아래 도구 막대에서 카드 종류를 골라 놓거나, 빈 곳을 더블클릭해 종류를 고른다.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ReactFlow,
+  MiniMap,
+  ConnectionMode,
+  NodeResizer,
+  SelectionMode,
+  applyNodeChanges,
+  useReactFlow,
+  useStore as useFlowStore,
+  type Node,
+  type NodeChange,
+  type EdgeChange,
+  type Connection,
+  type FinalConnectionState,
+  type NodeProps,
+} from '@xyflow/react';
+import { useShallow } from 'zustand/react/shallow';
+import { useApp, categoryOf, CARD_W } from '../store';
+import { getTheme } from '../data/themes';
+import ThemeBackground from './ThemeBackground';
+import { AI_CATEGORY_ID } from '../data/projectTypes';
+import CardNode, { type CardNodeType } from './CardNode';
+import ThemedEdge, { type ThemedEdgeType } from './ThemedEdge';
+import Icon from './Icon';
+
+type GroupNodeType = Node<{ groupId: string; title: string; color: string }, 'group'>;
+type AnyNode = CardNodeType | GroupNodeType;
+
+function GroupNode({ data, selected, width, height }: NodeProps<GroupNodeType>) {
+  const tabId = useApp((s) => s.activeTabId)!;
+  const updateGroup = useApp((s) => s.updateGroup);
+  return (
+    <div className={`group-box ${selected ? 'selected' : ''}`} style={{ width, height, ['--g' as string]: data.color }}>
+      <NodeResizer
+        isVisible={selected}
+        minWidth={200}
+        minHeight={140}
+        lineClassName="group-resize-line"
+        handleClassName="group-resize-handle"
+        onResizeEnd={(_, p) => updateGroup(tabId, data.groupId, { x: p.x, y: p.y, w: p.width, h: p.height })}
+      />
+      <input className="group-title nodrag" value={data.title} placeholder="묶음 이름" onChange={(e) => updateGroup(tabId, data.groupId, { title: e.target.value })} />
+    </div>
+  );
+}
+
+/** 확대·이동에 맞춰 같이 움직이는 바탕 무늬 */
+function CanvasBackground() {
+  const themeId = useApp((s) => s.settings.themeId);
+  const [x, y, zoom] = useFlowStore((s) => s.transform);
+  return <ThemeBackground theme={getTheme(themeId)} x={x} y={y} zoom={zoom} />;
+}
+
+function ZoomControls() {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const zoom = useFlowStore((s) => s.transform[2]);
+  return (
+    <div className="zoom-ctl floating">
+      <button onClick={() => zoomOut({ duration: 150 })} title="축소 (⌘−)">−</button>
+      <button className="zoom-val" onClick={() => fitView({ duration: 300, padding: 0.2 })} title="전체 보기 (⇧1)">
+        {Math.round(zoom * 100)}%
+      </button>
+      <button onClick={() => zoomIn({ duration: 150 })} title="확대 (⌘+)">+</button>
+    </div>
+  );
+}
+
+/** 빈 곳 더블클릭 → 카드 종류 고르기 */
+function InsertMenu({ at, onPick, onClose }: { at: { x: number; y: number }; onPick: (catId: string) => void; onClose: () => void }) {
+  const cats = useApp(useShallow((s) => s.bundle!.project.categories.filter((c) => c.id !== AI_CATEGORY_ID)));
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const list = cats.filter((c) => !q || c.name.includes(q) || c.prefix.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <>
+      <div className="menu-scrim" onMouseDown={onClose} />
+      <div className="menu insert-menu" style={{ left: at.x, top: at.y }}>
+        <input
+          autoFocus
+          className="menu-search"
+          placeholder="카드 종류"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setI(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') setI((v) => Math.min(list.length - 1, v + 1));
+            else if (e.key === 'ArrowUp') setI((v) => Math.max(0, v - 1));
+            else if (e.key === 'Enter' && list[i]) onPick(list[i].id);
+            else if (e.key === 'Escape') onClose();
+            else if (!q && /^[1-9]$/.test(e.key) && list[Number(e.key) - 1]) onPick(list[Number(e.key) - 1].id);
+            else return;
+            e.preventDefault();
+            // 캔버스 단축키(숫자 = 카드 종류 도구)까지 같이 눌리지 않게 여기서 멈춘다
+            e.stopPropagation();
+          }}
+        />
+        {list.map((c, n) => (
+          <button key={c.id} className={`menu-item ${n === i ? 'on' : ''}`} onMouseEnter={() => setI(n)} onClick={() => onPick(c.id)}>
+            <span className="swatch-sm" style={{ background: c.color }} />
+            <span className="menu-label">{c.name}</span>
+            <span className="kbd">{n < 9 ? n + 1 : ''}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** 아래 도구 막대: 선택 · 손 · 카드 종류들 · 묶음 상자 */
+function Toolbar({ onAddGroup }: { onAddGroup: () => void }) {
+  const cats = useApp(useShallow((s) => s.bundle!.project.categories.filter((c) => c.id !== AI_CATEGORY_ID)));
+  const tool = useApp((s) => s.tool);
+  const setTool = useApp((s) => s.setTool);
+  const [more, setMore] = useState(false);
+  const shown = cats.slice(0, 6);
+  const rest = cats.slice(6);
+  return (
+    <div className="toolbar floating">
+      <button className={`tb ${tool.kind === 'select' ? 'on' : ''}`} onClick={() => setTool({ kind: 'select' })} title="선택 (V)">
+        <Icon name="cursor" />
+      </button>
+      <button className={`tb ${tool.kind === 'hand' ? 'on' : ''}`} onClick={() => setTool({ kind: 'hand' })} title="화면 이동 (H, 또는 스페이스 누른 채 끌기)">
+        <Icon name="hand" />
+      </button>
+      <span className="tb-sep" />
+      {shown.map((c, n) => (
+        <button
+          key={c.id}
+          className={`tb tb-cat ${tool.kind === 'place' && tool.categoryId === c.id ? 'on' : ''}`}
+          onClick={() => setTool({ kind: 'place', categoryId: c.id })}
+          draggable
+          onDragStart={(e) => e.dataTransfer.setData('application/cardboard-category', c.id)}
+          title={`${c.name} 카드 (${n + 1}) — 누른 뒤 캔버스를 클릭하거나, 끌어다 놓기`}
+        >
+          <span className="tb-chip" style={{ background: c.color }} />
+          <span>{c.name}</span>
+        </button>
+      ))}
+      {rest.length > 0 && (
+        <div className="tb-more">
+          <button className="tb" onClick={() => setMore((v) => !v)} title="다른 카드 종류">
+            <Icon name="more" />
+          </button>
+          {more && (
+            <div className="menu up">
+              {rest.map((c) => (
+                <button
+                  key={c.id}
+                  className="menu-item"
+                  onClick={() => {
+                    setTool({ kind: 'place', categoryId: c.id });
+                    setMore(false);
+                  }}
+                >
+                  <span className="swatch-sm" style={{ background: c.color }} />
+                  <span className="menu-label">{c.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <span className="tb-sep" />
+      <button className="tb" onClick={onAddGroup} title="묶음 상자 (F)">
+        <Icon name="frame" />
+      </button>
+    </div>
+  );
+}
+
+const nodeTypes = { card: CardNode, group: GroupNode };
+const edgeTypes = { themed: ThemedEdge };
+
+const isTyping = () => {
+  const el = document.activeElement as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+};
+
+// ReactFlow에 넘기는 설정 값은 매번 새로 만들면 내부 상태가 계속 다시 맞춰지며 무한 갱신이 생기므로 밖에 고정해 둔다.
+const DELETE_KEYS = ['Backspace', 'Delete'];
+const MULTI_KEYS = ['Shift', 'Meta'];
+const PAN_BUTTONS = [1, 2];
+const FIT_OPTIONS = { padding: 0.25, maxZoom: 1 };
+const PRO_OPTIONS = { hideAttribution: true };
+
+export default function Canvas() {
+  const bundle = useApp((s) => s.bundle)!;
+  const tabId = useApp((s) => s.activeTabId)!;
+  const selectedId = useApp((s) => s.selectedId);
+  const selectedEdgeId = useApp((s) => s.selectedEdgeId);
+  const focus = useApp((s) => s.focus);
+  const tool = useApp((s) => s.tool);
+  const theme = useApp((s) => getTheme(s.settings.themeId));
+  // 동작(함수)만 쓰므로 처음 한 번 잡아 둔다. getState()는 상태가 바뀔 때마다 새 객체라, 의존 목록에 넣으면 무한 갱신이 생긴다.
+  const app = useMemo(() => useApp.getState(), []);
+  const { screenToFlowPosition, fitView } = useReactFlow();
+  const canvas = bundle.canvases[tabId];
+  const [nodes, setNodes] = useState<AnyNode[]>([]);
+  const [menu, setMenu] = useState<{ screen: { x: number; y: number }; flow: { x: number; y: number }; from?: string } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const dragGroup = useRef<{ id: string; x: number; y: number; members: { id: string; x: number; y: number }[] } | null>(null);
+
+  // 저장된 배치 → 화면용 노드. 크기 측정값·선택 상태는 이전 노드에서 이어받는다.
+  useEffect(() => {
+    // 선택 상태는 언제나 앱 상태를 기준으로 한다(예전 노드의 선택값을 이어받으면 선택이 되살아나 무한 갱신이 생김).
+    const st = useApp.getState();
+    const isSelected = (id: string) => id === st.selectedId || (st.multiSelected.length > 1 && st.multiSelected.includes(id));
+    setNodes((prev) => {
+      const old = new Map(prev.map((n) => [n.id, n]));
+      const groups: GroupNodeType[] = (canvas.groups ?? []).map((g) => ({
+        ...(old.get(g.id) as GroupNodeType | undefined),
+        id: g.id,
+        type: 'group',
+        position: old.get(g.id)?.dragging ? old.get(g.id)!.position : { x: g.x, y: g.y },
+        width: g.w,
+        height: g.h,
+        zIndex: -1,
+        data: { groupId: g.id, title: g.title, color: g.color },
+      }));
+      const cards: CardNodeType[] = canvas.placements
+        .filter((p) => bundle.cards[p.cardId])
+        .map((p) => {
+          const o = old.get(p.cardId) as CardNodeType | undefined;
+          return {
+            ...o,
+            id: p.cardId,
+            type: 'card',
+            position: o?.dragging || o?.resizing ? o.position : { x: p.x, y: p.y },
+            // 너비는 사용자가 정한 값(없으면 기본), 높이는 내용에 맞춰 자동(사용자가 정한 높이는 최소 높이로만 쓴다)
+            width: o?.resizing ? o.width : (p.w ?? CARD_W),
+            height: o?.resizing ? o.height : undefined,
+            data: { cardId: p.cardId, h: p.h },
+            selected: isSelected(p.cardId),
+          };
+        });
+      return [...groups, ...cards];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvas, bundle.cards]);
+
+  // 다른 곳(사이드바·새 카드)에서 선택이 바뀌면 캔버스 선택도 맞춘다
+  useEffect(() => {
+    setNodes((ns) => ns.map((n) => (n.type === 'card' && (n.id === selectedId) !== !!n.selected ? { ...n, selected: n.id === selectedId } : n)));
+  }, [selectedId]);
+
+  const edges: ThemedEdgeType[] = useMemo(
+    () =>
+      canvas.edges.map((e) => ({
+        id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId, data: { kind: e.kind, look: e.look },
+      })),
+    [canvas.edges, selectedEdgeId],
+  );
+
+  useEffect(() => {
+    if (focus) setTimeout(() => fitView({ nodes: [{ id: focus.cardId }], duration: 450, maxZoom: 1.1 }), 60);
+  }, [focus, fitView]);
+
+  const placeNew = useCallback(
+    (categoryId: string, flow: { x: number; y: number }) => {
+      const id = app.createCard({ categoryId, x: flow.x - CARD_W / 2, y: flow.y - 24 });
+      app.setEditing(id);
+      app.setTool({ kind: 'select' });
+      return id;
+    },
+    [app],
+  );
+
+  const addGroup = useCallback(() => {
+    const r = wrapRef.current!.getBoundingClientRect();
+    const c = screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    app.addGroup(tabId, { title: '', x: c.x - 320, y: c.y - 210, w: 640, h: 420, color: '#DDD7F4' });
+  }, [app, tabId, screenToFlowPosition]);
+
+  // 스페이스바를 누르고 있는 동안만 손 도구(화면 이동).
+  // 직접 처리하는 이유: 브라우저 기본 동작대로 두면 스페이스 자동 반복이 마지막으로 누른 버튼을 계속 "클릭"해서
+  // 도구가 바뀌었다 돌아오기를 반복하며 커서가 깜빡였다. 여기서 기본 동작을 막고 한 번만 켜고 끈다.
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || isTyping()) return;
+      e.preventDefault();
+      if (!e.repeat) setSpaceHeld(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      setSpaceHeld(false);
+    };
+    const blur = () => setSpaceHeld(false);
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
+
+  // 단축키: V 선택, H 손, F 묶음, 1~9 카드 종류, Esc 취소
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping() || e.metaKey || e.ctrlKey || e.altKey) return;
+      const cats = bundle.project.categories.filter((c) => c.id !== AI_CATEGORY_ID);
+      const k = e.key.toLowerCase();
+      if (k === 'v') app.setTool({ kind: 'select' });
+      else if (k === 'h') app.setTool({ kind: 'hand' });
+      else if (k === 'f') addGroup();
+      else if (k === 'escape') {
+        app.setTool({ kind: 'select' });
+        setMenu(null);
+      } else if (/^[1-9]$/.test(k) && cats[Number(k) - 1]) app.setTool({ kind: 'place', categoryId: cats[Number(k) - 1].id });
+      else if (e.key === '!' || (e.shiftKey && k === '1')) fitView({ duration: 300, padding: 0.2 });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [app, bundle.project.categories, addGroup, fitView]);
+
+  // 사용자가 직접 클릭·드래그로 바꾼 것만 여기로 들어온다. 선택도 여기서만 앱 상태로 올려 보낸다
+  // (화면 → 앱, 앱 → 화면 양쪽에서 서로 맞추면 핑퐁처럼 무한 갱신이 생기기 때문).
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const onNodesChange = useCallback(
+    (changes: NodeChange<AnyNode>[]) => {
+      let next = applyNodeChanges(changes, nodesRef.current);
+      const g = dragGroup.current;
+      if (g) {
+        const gn = next.find((n) => n.id === g.id);
+        if (gn) {
+          const dx = gn.position.x - g.x;
+          const dy = gn.position.y - g.y;
+          const pos = new Map(g.members.map((m) => [m.id, { x: m.x + dx, y: m.y + dy }]));
+          next = next.map((n) => (pos.has(n.id) ? { ...n, position: pos.get(n.id)! } : n));
+        }
+      }
+      nodesRef.current = next;
+      setNodes(next);
+      if (changes.some((c) => c.type === 'select')) {
+        const ids = next.filter((n) => n.type === 'card' && n.selected).map((n) => n.id);
+        app.setMultiSelected(ids);
+        if (ids.length === 1) app.select(ids[0]);
+        else if (ids.length === 0 && !useApp.getState().editingId) app.select(null);
+      }
+      for (const c of changes) {
+        if (c.type === 'remove') {
+          if (canvas.groups?.some((x) => x.id === c.id)) app.removeGroup(tabId, c.id);
+          else app.removeFromTab(c.id, tabId);
+        }
+      }
+    },
+    [canvas.groups, tabId, app],
+  );
+
+  const onNodeDragStart = useCallback(
+    (_: unknown, node: AnyNode) => {
+      if (node.type !== 'group') return;
+      const g = canvas.groups?.find((x) => x.id === node.id);
+      if (!g) return;
+      const members = canvas.placements
+        .filter((p) => p.x >= g.x - 10 && p.y >= g.y - 10 && p.x + (p.w ?? CARD_W) <= g.x + g.w + 20 && p.y <= g.y + g.h)
+        .map((p) => ({ id: p.cardId, x: p.x, y: p.y }));
+      dragGroup.current = { id: g.id, x: g.x, y: g.y, members };
+    },
+    [canvas],
+  );
+
+  const onNodeDragStop = useCallback(
+    (_: unknown, node: AnyNode, dragged: AnyNode[]) => {
+      const g = dragGroup.current;
+      if (g && node.type === 'group') {
+        const dx = node.position.x - g.x;
+        const dy = node.position.y - g.y;
+        app.updateGroup(tabId, g.id, { x: node.position.x, y: node.position.y });
+        app.moveMany(tabId, g.members.map((m) => ({ id: m.id, x: m.x + dx, y: m.y + dy })));
+        dragGroup.current = null;
+        return;
+      }
+      app.moveMany(tabId, dragged.filter((n) => n.type === 'card').map((n) => ({ id: n.id, x: n.position.x, y: n.position.y })));
+      for (const n of dragged) if (n.type === 'group') app.updateGroup(tabId, n.id, { x: n.position.x, y: n.position.y });
+    },
+    [tabId, app],
+  );
+
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange<ThemedEdgeType>[]) => {
+      for (const c of changes) {
+        if (c.type === 'select') {
+          if (c.selected) app.selectEdge(c.id);
+          else if (useApp.getState().selectedEdgeId === c.id) app.selectEdge(null);
+        }
+        if (c.type === 'remove') app.removeEdge(tabId, c.id);
+      }
+    },
+    [tabId, app],
+  );
+
+  const onConnect = useCallback((c: Connection) => app.addEdge(tabId, c.source, c.target, 'link'), [tabId, app]);
+
+  // 연결점에서 선을 끌어 빈 곳에 놓으면 → 그 자리에 새 카드를 만들 종류 메뉴를 띄운다.
+  // 카드 몸통 위에 놓으면(연결점이 아니어도) 그 카드와 바로 잇는다.
+  const onConnectEnd = useCallback(
+    (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
+      if (state.isValid || !state.fromNode) return;
+      const pt = 'changedTouches' in event ? event.changedTouches[0] : event;
+      const from = state.fromNode.id;
+      const hit = document.elementFromPoint(pt.clientX, pt.clientY)?.closest('.react-flow__node-card') as HTMLElement | null;
+      const hitId = hit?.dataset.id;
+      if (hitId && hitId !== from) {
+        app.addEdge(tabId, from, hitId, 'link');
+        return;
+      }
+      if (hit) return;
+      const r = wrapRef.current!.getBoundingClientRect();
+      setMenu({
+        screen: { x: Math.min(pt.clientX - r.left, r.width - 230), y: Math.min(pt.clientY - r.top, r.height - 320) },
+        flow: screenToFlowPosition({ x: pt.clientX, y: pt.clientY }),
+        from,
+      });
+    },
+    [app, tabId, screenToFlowPosition],
+  );
+
+  const onPaneClick = (e: React.MouseEvent) => {
+    if (tool.kind === 'place') placeNew(tool.categoryId, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+    else app.setEditing(null);
+  };
+
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
+    const r = wrapRef.current!.getBoundingClientRect();
+    const sx = Math.min(e.clientX - r.left, r.width - 230);
+    const sy = Math.min(e.clientY - r.top, r.height - 320);
+    setMenu({ screen: { x: sx, y: sy }, flow: screenToFlowPosition({ x: e.clientX, y: e.clientY }) });
+  };
+
+  // 사이드바 색인의 카드 → 이 탭에도 배치 / 도구 막대의 카드 종류 → 새 카드
+  const onDrop = (e: React.DragEvent) => {
+    const flow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    const cardId = e.dataTransfer.getData('application/cardboard-card');
+    const catId = e.dataTransfer.getData('application/cardboard-category');
+    if (cardId) app.placeCard(cardId, tabId, flow.x - CARD_W / 2, flow.y - 20);
+    else if (catId) placeNew(catId, flow);
+    else return;
+    e.preventDefault();
+  };
+
+  const miniColor = (n: AnyNode) => {
+    if (n.type === 'group') return 'transparent';
+    const c = bundle.cards[n.id];
+    return c ? (c.color ?? categoryOf(bundle, c).color) : '#ccc';
+  };
+
+  const hand = tool.kind === 'hand' || spaceHeld;
+  const lineStyle = useMemo(() => ({ stroke: theme.ui.accent, strokeWidth: 1.5 }), [theme.ui.accent]);
+  return (
+    <div
+      ref={wrapRef}
+      className={`canvas tool-${spaceHeld ? 'hand' : tool.kind}`}
+      onDoubleClick={onDoubleClick}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={onDrop}
+    >
+      <ReactFlow<AnyNode, ThemedEdgeType>
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        onConnectEnd={onConnectEnd}
+        onNodeDragStart={onNodeDragStart}
+        onNodeDragStop={onNodeDragStop}
+        onPaneClick={onPaneClick}
+        connectionMode={ConnectionMode.Loose}
+        panActivationKeyCode={null}
+        connectionRadius={28}
+        zoomOnDoubleClick={false}
+        minZoom={0.08}
+        maxZoom={3}
+        deleteKeyCode={DELETE_KEYS}
+        multiSelectionKeyCode={MULTI_KEYS}
+        selectionOnDrag={!hand}
+        selectionMode={SelectionMode.Partial}
+        panOnDrag={hand ? true : PAN_BUTTONS}
+        panOnScroll
+        nodesDraggable={!hand}
+        elementsSelectable={!hand}
+        fitView
+        fitViewOptions={FIT_OPTIONS}
+        proOptions={PRO_OPTIONS}
+        connectionLineStyle={lineStyle}
+      >
+        <CanvasBackground />
+        <MiniMap
+          pannable
+          zoomable
+          nodeColor={miniColor}
+          nodeBorderRadius={3}
+          className="minimap floating"
+          // 미니맵 바탕은 테마 바탕색, 화면 밖 영역은 살짝 어둡게(밝은 패널 색이 혼자 튀지 않게)
+          bgColor={theme.bg.base}
+          maskColor={theme.dark ? 'rgba(0,0,0,0.38)' : 'rgba(40,30,20,0.16)'}
+          maskStrokeColor={theme.dark ? 'rgba(255,255,255,0.5)' : 'rgba(30,25,20,0.45)'}
+          maskStrokeWidth={1.5}
+        />
+        <ZoomControls />
+      </ReactFlow>
+      <Toolbar onAddGroup={addGroup} />
+      {menu && (
+        <InsertMenu
+          at={menu.screen}
+          onClose={() => setMenu(null)}
+          onPick={(catId) => {
+            const newId = placeNew(catId, menu.flow);
+            if (menu.from) app.addEdge(tabId, menu.from, newId, 'link');
+            setMenu(null);
+          }}
+        />
+      )}
+      {canvas.placements.length === 0 && (
+        <div className="canvas-empty">
+          <p>빈 곳을 더블클릭하거나, 아래 막대에서 카드 종류를 골라 시작하세요.</p>
+        </div>
+      )}
+    </div>
+  );
+}

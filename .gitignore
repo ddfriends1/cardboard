@@ -1,0 +1,10 @@
+node_modules
+dist
+.DS_Store
+
+# Rust 빌드 결과물
+src-tauri/target
+src-tauri/gen
+
+# 맥 앱 아이콘(그림 파일)은 저장소에 올리지 않음: npx tauri icon src-tauri/icon-src/icon.svg 로 다시 만들 수 있음
+src-tauri/icons

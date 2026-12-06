@@ -1,0 +1,314 @@
+// 맥 앱 본체. 웹 화면(React)을 창에 띄우고, 웹에서 할 수 없는 일(claude 명령 실행)을 맡는다.
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Finder에서 연 앱은 터미널의 PATH를 모르므로, claude 명령이 흔히 설치되는 곳을 직접 찾는다.
+fn find_claude() -> Option<PathBuf> {
+  let home = std::env::var("HOME").unwrap_or_default();
+  let candidates = [
+    format!("{home}/.local/bin/claude"),
+    format!("{home}/.claude/local/claude"),
+    "/opt/homebrew/bin/claude".to_string(),
+    "/usr/local/bin/claude".to_string(),
+  ];
+  candidates.iter().map(PathBuf::from).find(|p| p.exists())
+}
+
+/// Claude 구독 방식: `claude -p`에 대화 내용을 넘기고 답을 받는다.
+/// 도구는 모두 끄고(--tools ""), 앱이 만든 시스템 지시문만 쓴다.
+#[tauri::command]
+async fn claude_cli(system: String, prompt: String) -> Result<String, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let bin = find_claude().ok_or("이 맥에서 claude 명령을 찾지 못했습니다. Claude Code를 설치하고 한 번 로그인해 주세요.")?;
+    let mut child = Command::new(bin)
+      .args(["-p", "--output-format", "text", "--tools", "", "--system-prompt", &system])
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::piped())
+      .spawn()
+      .map_err(|e| format!("claude 명령을 실행하지 못했습니다: {e}"))?;
+    child
+      .stdin
+      .take()
+      .ok_or("입력 연결 실패")?
+      .write_all(prompt.as_bytes())
+      .map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+      Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+      let err = String::from_utf8_lossy(&out.stderr);
+      Err(format!("claude 명령 오류: {}", err.trim()))
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+// ---------------- 파일 저장 ----------------
+// 프로젝트 하나 = 폴더 하나 (<저장 폴더>/<프로젝트 이름>/). 안에 .cardboard/와 cards/가 있다.
+
+fn home() -> PathBuf {
+  PathBuf::from(std::env::var("HOME").unwrap_or_default())
+}
+
+/// 이름에 경로 문자가 섞여 저장 폴더 밖으로 나가지 않게 막는다
+fn safe_join(root: &str, dir: &str) -> Result<PathBuf, String> {
+  if dir.is_empty() || dir.contains('/') || dir.contains('\\') || dir == "." || dir == ".." {
+    return Err(format!("폴더 이름이 올바르지 않습니다: {dir}"));
+  }
+  Ok(Path::new(root).join(dir))
+}
+
+fn rel_ok(rel: &str) -> bool {
+  !rel.split('/').any(|p| p.is_empty() || p == "..") && (rel.starts_with(".cardboard/") || rel.starts_with("cards/"))
+}
+
+/// 기본 저장 폴더: ~/Documents/Cardboard
+#[tauri::command]
+fn default_data_dir() -> Result<String, String> {
+  let p = home().join("Documents").join("Cardboard");
+  std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+  Ok(p.to_string_lossy().to_string())
+}
+
+/// 저장 폴더 안의 프로젝트 목록: (폴더 이름, project.json 내용)
+#[tauri::command]
+fn list_projects(root: String) -> Result<Vec<(String, String)>, String> {
+  std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+  let mut out = vec![];
+  for entry in std::fs::read_dir(&root).map_err(|e| e.to_string())? {
+    let entry = entry.map_err(|e| e.to_string())?;
+    let pj = entry.path().join(".cardboard").join("project.json");
+    if let Ok(text) = std::fs::read_to_string(&pj) {
+      out.push((entry.file_name().to_string_lossy().to_string(), text));
+    }
+  }
+  Ok(out)
+}
+
+fn collect(base: &Path, dir: &Path, out: &mut HashMap<String, String>) {
+  if let Ok(rd) = std::fs::read_dir(dir) {
+    for e in rd.flatten() {
+      let p = e.path();
+      if p.is_dir() {
+        collect(base, &p, out);
+      } else if matches!(p.extension().and_then(|x| x.to_str()), Some("md") | Some("json")) {
+        if let (Ok(rel), Ok(text)) = (p.strip_prefix(base), std::fs::read_to_string(&p)) {
+          out.insert(rel.to_string_lossy().replace('\\', "/"), text);
+        }
+      }
+    }
+  }
+}
+
+/// 프로젝트 폴더의 파일을 모두 읽는다 (.cardboard/, cards/)
+#[tauri::command]
+fn read_project(root: String, dir: String) -> Result<HashMap<String, String>, String> {
+  let base = safe_join(&root, &dir)?;
+  let mut out = HashMap::new();
+  collect(&base, &base.join(".cardboard"), &mut out);
+  collect(&base, &base.join("cards"), &mut out);
+  Ok(out)
+}
+
+/// 프로젝트 파일을 쓴다. 내용이 같은 파일은 건드리지 않고(다른 앱·동기화 도구가 헷갈리지 않게),
+/// prune이면 더 이상 없는 카드 파일·탭 파일을 지운다.
+#[tauri::command]
+fn write_project(root: String, dir: String, files: HashMap<String, String>, prune: bool) -> Result<(), String> {
+  let base = safe_join(&root, &dir)?;
+  for (rel, text) in &files {
+    if !rel_ok(rel) {
+      return Err(format!("잘못된 파일 경로: {rel}"));
+    }
+    let p = base.join(rel);
+    if std::fs::read_to_string(&p).map(|old| &old == text).unwrap_or(false) {
+      continue;
+    }
+    if let Some(parent) = p.parent() {
+      std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    // 쓰다가 끊겨도 파일이 깨지지 않게: 임시 파일에 쓴 뒤 바꿔치기
+    let tmp = p.with_extension("tmp~");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+  }
+  if prune {
+    let mut existing = HashMap::new();
+    collect(&base, &base.join("cards"), &mut existing);
+    collect(&base, &base.join(".cardboard").join("canvas"), &mut existing);
+    for rel in existing.keys() {
+      if !files.contains_key(rel) {
+        let _ = std::fs::remove_file(base.join(rel));
+      }
+    }
+  }
+  Ok(())
+}
+
+/// 프로젝트 이름이 바뀌면 폴더 이름도 바꾼다. 이미 있는 이름이면 그대로 둔다.
+#[tauri::command]
+fn rename_project_dir(root: String, from: String, to: String) -> Result<String, String> {
+  let a = safe_join(&root, &from)?;
+  let b = safe_join(&root, &to)?;
+  if b.exists() {
+    return Ok(from);
+  }
+  std::fs::rename(&a, &b).map_err(|e| e.to_string())?;
+  Ok(to)
+}
+
+/// 프로젝트 삭제: 바로 지우지 않고 휴지통으로 옮긴다(실수해도 되살릴 수 있게)
+#[tauri::command]
+fn trash_project(root: String, dir: String) -> Result<(), String> {
+  let src = safe_join(&root, &dir)?;
+  if !src.exists() {
+    return Ok(());
+  }
+  let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+  let dst = home().join(".Trash").join(format!("{dir} {stamp}"));
+  std::fs::rename(&src, &dst).map_err(|e| format!("휴지통으로 옮기지 못했습니다: {e}"))
+}
+
+/// 내보내기 파일 쓰기(경로는 저장 창에서 사용자가 고른 곳)
+#[tauri::command]
+fn write_text_file(path: String, text: String) -> Result<(), String> {
+  std::fs::write(&path, text).map_err(|e| e.to_string())
+}
+
+/// 임시 폴더에 파일을 만들고 경로를 돌려준다 (PDF 인쇄용 문서 등)
+#[tauri::command]
+fn write_temp_file(name: String, text: String) -> Result<String, String> {
+  let p = std::env::temp_dir().join(name.replace('/', "_"));
+  std::fs::write(&p, text).map_err(|e| e.to_string())?;
+  Ok(p.to_string_lossy().to_string())
+}
+
+fn osascript(script: &str) -> Result<Option<String>, String> {
+  let out = Command::new("osascript").args(["-e", script]).output().map_err(|e| e.to_string())?;
+  if out.status.success() {
+    Ok(Some(String::from_utf8_lossy(&out.stdout).trim().to_string()))
+  } else {
+    Ok(None) // 사용자가 취소함
+  }
+}
+
+fn esc(s: &str) -> String {
+  s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// 맥 기본 "폴더 고르기" 창
+#[tauri::command]
+async fn pick_folder(prompt: String) -> Result<Option<String>, String> {
+  tauri::async_runtime::spawn_blocking(move || osascript(&format!("POSIX path of (choose folder with prompt \"{}\")", esc(&prompt))))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// 맥 기본 "저장" 창
+#[tauri::command]
+async fn pick_save_path(name: String) -> Result<Option<String>, String> {
+  tauri::async_runtime::spawn_blocking(move || osascript(&format!("POSIX path of (choose file name with prompt \"저장할 곳\" default name \"{}\")", esc(&name))))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// 기본 브라우저로 주소 열기 / Finder에서 보여 주기 / 파일을 기본 앱으로 열기
+#[tauri::command]
+fn open_external(target: String, reveal: bool) -> Result<(), String> {
+  let mut cmd = Command::new("open");
+  if reveal {
+    cmd.arg("-R");
+  }
+  cmd.arg(&target).spawn().map_err(|e| e.to_string())?;
+  Ok(())
+}
+
+/// Google 로그인: 브라우저에서 로그인한 뒤 돌아오는 주소(http://127.0.0.1:포트)를 기다렸다가
+/// 주소 뒤의 토큰 정보를 돌려준다. (토큰은 주소의 # 뒤에 있어 페이지의 스크립트가 다시 보내 준다)
+#[tauri::command]
+async fn oauth_wait(port: u16) -> Result<String, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("로그인 창을 받을 수 없습니다({port}번 포트 사용 중): {e}"))?;
+    let started = SystemTime::now();
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    loop {
+      if started.elapsed().unwrap_or_default() > Duration::from_secs(300) {
+        return Err("로그인 시간이 지났습니다. 다시 시도해 주세요.".into());
+      }
+      let (mut stream, _) = match listener.accept() {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+          std::thread::sleep(Duration::from_millis(150));
+          continue;
+        }
+        Err(e) => return Err(e.to_string()),
+      };
+      let _ = stream.set_nonblocking(false);
+      let mut buf = [0u8; 8192];
+      let n = stream.read(&mut buf).unwrap_or(0);
+      let req = String::from_utf8_lossy(&buf[..n]).to_string();
+      let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+      if let Some(q) = path.strip_prefix("/done?") {
+        let body = "<html><meta charset=utf-8><body style='font-family:-apple-system;padding:40px'>로그인되었습니다. 이 창을 닫고 Cardboard로 돌아가세요.</body></html>";
+        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+        return Ok(q.to_string());
+      }
+      // 첫 방문: # 뒤의 토큰을 /done?으로 다시 보내는 작은 페이지
+      let body = "<html><meta charset=utf-8><script>location.replace('/done?'+(location.hash.slice(1)||location.search.slice(1)))</script></html>";
+      let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// Google 토큰 받기용 POST (macOS 기본 curl 사용 — 추가 라이브러리 없이)
+#[tauri::command]
+async fn http_post_form(url: String, body: String) -> Result<String, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let mut child = Command::new("/usr/bin/curl")
+      .args(["-sS", "-X", "POST", "-H", "Content-Type: application/x-www-form-urlencoded", "--data-binary", "@-", &url])
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::piped())
+      .spawn()
+      .map_err(|e| e.to_string())?;
+    child.stdin.take().ok_or("입력 연결 실패")?.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+      Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+      Err(format!("인터넷 연결을 확인하세요: {}", String::from_utf8_lossy(&out.stderr).trim()))
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+  tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![
+      claude_cli,
+      default_data_dir,
+      list_projects,
+      read_project,
+      write_project,
+      rename_project_dir,
+      trash_project,
+      write_text_file,
+      write_temp_file,
+      pick_folder,
+      pick_save_path,
+      open_external,
+      oauth_wait,
+      http_post_form
+    ])
+    .run(tauri::generate_context!())
+    .expect("앱을 시작하지 못했습니다");
+}
