@@ -572,6 +572,7 @@ html[data-dark='true'] .toast { background: #F2F2F3; color: #18181B; }
 @media (max-width: 600px) {
   .topbar { gap: 4px; padding: 0 6px; }
   .topbar .tabs { max-width: 40vw; }
+  .topbar-right { margin-left: auto; }
   .modal, .modal.wide { width: 100vw; max-height: 92vh; border-radius: 14px 14px 0 0; align-self: flex-end; }
   .form-grid { grid-template-columns: 1fr; }
   .view-bar .hint { display: none; }
