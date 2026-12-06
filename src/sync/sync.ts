@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { useApp } from '../store';
 import type { ProjectBundle } from '../types';
 import { safeFileName } from '../lib/markdown';
-import { Drive, getToken, isSignedIn, type DriveFile } from './google';
+import { Drive, getToken, googleConfig, isSignedIn, type DriveFile } from './google';
 import { mergeBundles, sameBundle } from './merge';
 
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error' | 'needAuth';
@@ -39,7 +39,7 @@ async function run(interactive: boolean) {
   if (!s.syncEnabled) return useSync.setState({ status: 'off' });
   useSync.setState({ status: 'syncing', error: null });
   try {
-    const access = await getToken({ clientId: s.googleClientId ?? '', clientSecret: s.googleClientSecret }, interactive);
+    const access = await getToken(googleConfig(s), interactive);
     if (!access) return useSync.setState({ status: 'needAuth' });
     const drive = new Drive(access);
 

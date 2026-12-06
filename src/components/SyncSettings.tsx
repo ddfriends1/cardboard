@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../store';
 import { isApp, invoke, revealInFinder } from '../platform';
 import { syncNow, useSync } from '../sync/sync';
-import { isSignedIn, signOut } from '../sync/google';
+import { googleConfig, isSignedIn, signOut } from '../sync/google';
 
 export function StorageSettings() {
   const settings = useApp((s) => s.settings);
@@ -57,7 +57,9 @@ export function SyncSettingsSection() {
   const settings = useApp((s) => s.settings);
   const set = useApp((s) => s.setSettings);
   const { status, last, error } = useSync();
-  const [guide, setGuide] = useState(!settings.googleClientId);
+  const cfg = googleConfig(settings);
+  const builtIn = !settings.googleClientId && !!cfg.clientId;
+  const [guide, setGuide] = useState(!cfg.clientId);
   const [, force] = useState(0);
   const app = isApp();
   const signedIn = isSignedIn();
@@ -67,11 +69,11 @@ export function SyncSettingsSection() {
     <>
       <div className="form-grid">
         <label>{app ? '데스크톱 클라이언트 ID' : '클라이언트 ID'}</label>
-        <input placeholder="…apps.googleusercontent.com" value={settings.googleClientId ?? ''} onChange={(e) => set({ googleClientId: e.target.value.trim() })} />
+        <input placeholder={builtIn ? '앱에 들어 있는 ID 사용 중 (바꾸려면 입력)' : '…apps.googleusercontent.com'} value={settings.googleClientId ?? ''} onChange={(e) => set({ googleClientId: e.target.value.trim() })} />
         {app && (
           <>
             <label>클라이언트 보안 비밀</label>
-            <input type="password" placeholder="GOCSPX-…" value={settings.googleClientSecret ?? ''} onChange={(e) => set({ googleClientSecret: e.target.value.trim() })} />
+            <input type="password" placeholder={builtIn ? '앱에 들어 있는 값 사용 중' : 'GOCSPX-…'} value={settings.googleClientSecret ?? ''} onChange={(e) => set({ googleClientSecret: e.target.value.trim() })} />
           </>
         )}
         <label>상태</label>
@@ -79,7 +81,7 @@ export function SyncSettingsSection() {
           {!settings.syncEnabled || !signedIn ? (
             <button
               className="btn primary"
-              disabled={!settings.googleClientId || (app && !settings.googleClientSecret)}
+              disabled={!cfg.clientId || (app && !cfg.clientSecret)}
               onClick={async () => {
                 set({ syncEnabled: true });
                 await syncNow(true);

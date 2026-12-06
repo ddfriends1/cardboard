@@ -197,3 +197,19 @@ export class Drive {
     await this.req(`https://www.googleapis.com/drive/v3/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
   }
 }
+
+/**
+ * 미리 넣어 둔 클라이언트 ID(설정 칸을 비워 두면 이것을 쓴다).
+ * - 웹: 배포할 때 넣는 VITE_GOOGLE_WEB_CLIENT_ID (클라이언트 ID는 공개돼도 되는 값)
+ * - 맥 앱: 이 컴퓨터의 .env.local 에만 두는 VITE_GOOGLE_DESKTOP_CLIENT_ID / _SECRET (저장소에 올리지 않음)
+ */
+export function googleConfig(s: { googleClientId?: string; googleClientSecret?: string }): GoogleConfig {
+  const env = import.meta.env;
+  if (isApp()) {
+    return {
+      clientId: s.googleClientId || env.VITE_GOOGLE_DESKTOP_CLIENT_ID || '',
+      clientSecret: s.googleClientSecret || env.VITE_GOOGLE_DESKTOP_CLIENT_SECRET || '',
+    };
+  }
+  return { clientId: s.googleClientId || env.VITE_GOOGLE_WEB_CLIENT_ID || '' };
+}

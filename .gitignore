@@ -8,3 +8,7 @@ src-tauri/gen
 
 # 맥 앱 아이콘(그림 파일)은 저장소에 올리지 않음: npx tauri icon src-tauri/icon-src/icon.svg 로 다시 만들 수 있음
 src-tauri/icons
+
+# 이 컴퓨터에만 두는 비밀 값(Google 데스크톱 클라이언트 보안 비밀 등)
+.env.local
+.env.*.local
