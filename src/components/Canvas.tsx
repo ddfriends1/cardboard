@@ -250,7 +250,7 @@ export default function Canvas() {
   const edges: ThemedEdgeType[] = useMemo(
     () =>
       canvas.edges.map((e) => ({
-        id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId, data: { kind: e.kind, look: e.look },
+        id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId, data: { kind: e.kind, look: e.look, ends: e.ends, bend: e.bend },
       })),
     [canvas.edges, selectedEdgeId],
   );

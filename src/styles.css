@@ -366,7 +366,8 @@ html[data-dark='true'] .edge-halo { stroke: rgba(255,255,255,0.18); }
 .index-chip { font-family: 'SF Mono', ui-monospace, monospace; font-size: 11px; font-weight: 650; padding: 3px 7px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08); }
 .ins-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* 긴 답변·긴 주소·코드·표가 패널 밖으로 삐져나오지 않게 */
-.ins-scroll > *, .claude-block > *, .ins-section-body > * { min-width: 0; max-width: 100%; }
+/* 패널 안의 칸들은 절대 줄어들지 않는다(줄어들면 긴 글이 칸 밖으로 넘쳐 아래 내용과 겹침) — 대신 패널이 스크롤된다 */
+.ins-scroll > *, .claude-block > *, .ins-section-body > * { min-width: 0; max-width: 100%; flex-shrink: 0; }
 .md, .editor .tiptap, .card-body, .card-title, .card-fields dd { overflow-wrap: anywhere; word-break: keep-all; }
 .md pre, .editor .tiptap pre { white-space: pre-wrap; overflow-x: auto; max-width: 100%; background: var(--hover); padding: 8px 10px; border-radius: 6px; font-size: 12px; }
 .md table { display: block; overflow-x: auto; max-width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -610,3 +611,14 @@ html[data-dark='true'] .toast { background: #F2F2F3; color: #18181B; }
 .sync-badge.idle i { background: #3E9B5F; }
 .sync-badge.syncing i { background: #C9962B; animation: pulse 1s infinite; }
 .sync-badge.error i, .sync-badge.needAuth i { background: #C4321F; }
+
+/* 고른 선의 손잡이: 양 끝(선 끝 옮기기) · 가운데(선 휘기) */
+.react-flow__edgelabel-renderer { z-index: 1002; }
+.edge-grip {
+  position: absolute; left: 0; top: 0; width: 11px; height: 11px; border-radius: 50%; pointer-events: all; cursor: grab;
+  background: var(--panel); border: 2px solid var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+.edge-grip.mid { width: 10px; height: 10px; border-radius: 3px; }
+.edge-grip.set { background: var(--accent); }
+.edge-grip:active { cursor: grabbing; }
+@media (pointer: coarse) { .edge-grip { width: 18px; height: 18px; } }

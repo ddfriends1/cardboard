@@ -1,7 +1,7 @@
 // 앱 상태와 모든 조작. 화면 컴포넌트는 여기의 함수만 부른다.
 import { create } from 'zustand';
 import type {
-  Card, Category, CategorySeed, EdgeKind, EdgeLook, Group, ProjectBundle, ProjectType, Settings, Tab,
+  Card, Category, CategorySeed, Edge, EdgeKind, EdgeLook, Group, ProjectBundle, ProjectType, Settings, Tab,
 } from './types';
 import { uid, now } from './lib/id';
 import { seedCategories, PROJECT_TYPES, AI_CATEGORY_ID, DEFAULT_FIELDS } from './data/projectTypes';
@@ -110,6 +110,8 @@ interface State {
   addEdge(tabId: string, source: string, target: string, kind: EdgeKind): void;
   updateEdge(tabId: string, id: string, look: Partial<EdgeLook> | undefined): void;
   removeEdge(tabId: string, edgeId: string): void;
+  /** 선 끝 위치·가운데 위치 바꾸기 (undefined면 자동으로 되돌림) */
+  setEdgeGeometry(tabId: string, id: string, patch: Partial<Pick<Edge, 'ends' | 'bend'>>): void;
 
   addGroup(tabId: string, g: Omit<Group, 'id'>): void;
   updateGroup(tabId: string, id: string, p: Partial<Group>): void;
@@ -468,6 +470,19 @@ export const useApp = create<State>((set, get) => {
         cv.edges.push({ id: uid('e'), source, target, kind });
       });
     },
+    setEdgeGeometry: (tabId, id, patch) =>
+      mutate((b) => {
+        const e = b.canvases[tabId]?.edges.find((x) => x.id === id);
+        if (!e) return;
+        if ('ends' in patch) {
+          if (patch.ends && (patch.ends.s || patch.ends.t)) e.ends = patch.ends;
+          else delete e.ends;
+        }
+        if ('bend' in patch) {
+          if (patch.bend && (Math.abs(patch.bend.x) > 0.5 || Math.abs(patch.bend.y) > 0.5)) e.bend = patch.bend;
+          else delete e.bend;
+        }
+      }),
     updateEdge: (tabId, id, look) =>
       mutate((b) => {
         const e = b.canvases[tabId]?.edges.find((x) => x.id === id);

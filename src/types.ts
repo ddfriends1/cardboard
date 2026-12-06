@@ -107,6 +107,15 @@ export interface Edge {
   kind: EdgeKind;
   /** 이 선만의 모양. 없으면 설정의 기본 모양 */
   look?: Partial<EdgeLook>;
+  /** 사용자가 끌어 옮긴 선 끝 위치(카드의 변 + 비율). 없으면 자동(가장 가까운 점) */
+  ends?: { s?: EdgeEndPos; t?: EdgeEndPos };
+  /** 사용자가 끌어 옮긴 선 가운데(기본 위치에서 얼마나 옮겼는지). 없으면 자동 */
+  bend?: { x: number; y: number };
+}
+
+export interface EdgeEndPos {
+  side: 'top' | 'right' | 'bottom' | 'left';
+  t: number;
 }
 
 /** 캔버스 위 카드들을 묶는 큰 상자 (예: 2막) */

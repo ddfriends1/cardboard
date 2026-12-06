@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useApp, categoryOf, tabsOfCard, CARD_W, DEFAULT_LOOKS } from '../store';
 import { connections } from '../lib/links';
+import { getTheme } from '../data/themes';
 import { PASTELS, textColorFor, isHardToRead } from '../lib/color';
 import { markdownToHtml, plainText } from '../lib/markdown';
 import { askClaude, continueThread, acceptSuggestion, BATCH_PRESETS } from '../claude/claude';
@@ -368,6 +369,7 @@ function EndPreview({ kind, flip }: { kind: EdgeEnd; flip?: boolean }) {
 
 function EdgePanel({ id }: { id: string }) {
   const bundle = useApp((s) => s.bundle)!;
+  const themeId = useApp((s) => s.settings.themeId);
   const tabId = useApp((s) => s.activeTabId)!;
   const defaults = useApp((s) => s.settings.edgeDefaults);
   const app = useApp.getState();
@@ -375,6 +377,7 @@ function EdgePanel({ id }: { id: string }) {
   if (!edge) return null;
   const look: EdgeLook = { ...defaults[edge.kind], ...edge.look };
   const set = (p: Partial<EdgeLook>) => app.updateEdge(tabId, id, p);
+  const themePinned = getTheme(themeId).edge.anchor === 'top';
   const s = bundle.cards[edge.source];
   const t = bundle.cards[edge.target];
 
@@ -388,15 +391,20 @@ function EdgePanel({ id }: { id: string }) {
       </header>
       <div className="ins-scroll">
         <div className="hint">
-          {s?.index} → {t?.index}
+          {s?.index} → {t?.index} · 선의 양 끝 점을 끌면 붙는 위치가, 가운데 네모를 끌면 휘는 정도가 바뀝니다(두 번 누르면 자동).
         </div>
+        {(edge.ends || edge.bend) && (
+          <button className="btn ghost left" onClick={() => app.setEdgeGeometry(tabId, id, { ends: undefined, bend: undefined })}>
+            선 위치를 자동으로 되돌리기
+          </button>
+        )}
 
         <div className="field">
           <div className="label">경로</div>
           <div className="seg full">
             {(['auto', 'curve', 'straight', 'step'] as const).map((p) => (
               <button key={p} className={look.path === p ? 'on' : ''} onClick={() => set({ path: p })}>
-                {{ auto: '테마 기본', curve: '곡선', straight: '직선', step: '직각' }[p]}
+                {{ auto: themePinned ? '압정 실' : '테마 기본', curve: '곡선', straight: '직선', step: '직각' }[p]}
               </button>
             ))}
           </div>

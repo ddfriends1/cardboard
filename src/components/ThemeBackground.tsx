@@ -75,43 +75,45 @@ function pegboardPattern(id: string): Pattern {
     size: P,
     defs: (
       <radialGradient id={`${id}-hole`} cx="50%" cy="28%" r="80%">
-        <stop offset="0" stopColor="#2C2925" />
-        <stop offset="0.75" stopColor="#433F39" />
-        <stop offset="1" stopColor="#5F5B54" />
+        <stop offset="0" stopColor="#8E8A82" />
+        <stop offset="0.75" stopColor="#A29E96" />
+        <stop offset="1" stopColor="#B6B2AA" />
       </radialGradient>
     ),
     body: (
       <g>
         {/* 아래쪽 가장자리에 아주 옅게 맺히는 빛 */}
-        <circle cx={c} cy={c + 0.55} r={R + 0.25} fill="rgba(255,255,255,0.55)" />
+        <circle cx={c} cy={c + 0.5} r={R + 0.2} fill="rgba(255,255,255,0.45)" />
         <circle cx={c} cy={c} r={R} fill={`url(#${id}-hole)`} />
       </g>
     ),
   };
 }
 
-// ---------- 칠판: 구름처럼 번진 지우개 자국 + 분필 가루 ----------
+// ---------- 칠판: 거의 보이지 않을 만큼 옅은 지우개 자국 몇 개 + 아주 옅은 분필 가루 ----------
+// 자국 위치는 앱을 켤 때마다 무작위로 정해진다(타일이 커서 같은 무늬가 반복돼 보이지 않음).
+const CHALK_SEED = Math.floor(Math.random() * 1e9);
 function chalkPattern(id: string): Pattern {
-  const W = 760;
-  const r = rng(23);
+  const W = 1400;
+  const r = rng(CHALK_SEED);
   const els: ReactElement[] = [];
   let k = 0;
-  for (let i = 0; i < 22; i++) {
+  const count = 5 + Math.floor(r() * 4);
+  for (let i = 0; i < count; i++) {
     const x = r() * W, y = r() * W;
-    const rx = 70 + r() * 150, ry = rx * (0.45 + r() * 0.45), rot = r() * 180;
-    const op = 0.4 + r() * 0.6;
-    for (const [px, py] of wrapped(x, y, 230, W, W))
-      els.push(<ellipse key={k++} cx={px} cy={py} rx={rx} ry={ry} transform={`rotate(${rot} ${px} ${py})`} fill={`url(#${id}-smudge)`} opacity={op} />);
+    const rx = 140 + r() * 220, ry = rx * (0.35 + r() * 0.4), rot = r() * 180;
+    for (const [px, py] of wrapped(x, y, 380, W, W))
+      els.push(<ellipse key={k++} cx={px} cy={py} rx={rx} ry={ry} transform={`rotate(${rot} ${px} ${py})`} fill={`url(#${id}-smudge)`} opacity={0.5 + r() * 0.5} />);
   }
-  for (let i = 0; i < 900; i++) {
-    els.push(<circle key={k++} cx={r() * W} cy={r() * W} r={0.25 + r() * 0.7} fill="#fff" opacity={0.04 + r() * 0.12} />);
+  for (let i = 0; i < 260; i++) {
+    els.push(<circle key={k++} cx={r() * W} cy={r() * W} r={0.3 + r() * 0.5} fill="#fff" opacity={0.03 + r() * 0.05} />);
   }
   return {
     size: W,
     defs: (
       <radialGradient id={`${id}-smudge`}>
-        <stop offset="0" stopColor="#fff" stopOpacity="0.07" />
-        <stop offset="0.55" stopColor="#fff" stopOpacity="0.045" />
+        <stop offset="0" stopColor="#fff" stopOpacity="0.035" />
+        <stop offset="0.6" stopColor="#fff" stopOpacity="0.015" />
         <stop offset="1" stopColor="#fff" stopOpacity="0" />
       </radialGradient>
     ),

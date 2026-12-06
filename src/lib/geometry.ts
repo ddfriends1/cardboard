@@ -21,6 +21,26 @@ export function anchors(r: Rect): Anchor[] {
   return out;
 }
 
+/** 카드 둘레의 한 점(변 + 비율 0~1) */
+export function anchorAt(r: Rect, side: Side, k: number): Anchor {
+  const v = Math.min(1, Math.max(0, k));
+  if (side === 'top') return { x: r.x + r.w * v, y: r.y, side, t: v };
+  if (side === 'bottom') return { x: r.x + r.w * v, y: r.y + r.h, side, t: v };
+  if (side === 'left') return { x: r.x, y: r.y + r.h * v, side, t: v };
+  return { x: r.x + r.w, y: r.y + r.h * v, side, t: v };
+}
+
+/** 마우스 위치에서 가장 가까운 카드 둘레의 점 (선 끝을 끌어 옮길 때) */
+export function nearestOnPerimeter(r: Rect, p: Pt): Anchor {
+  const cands: Anchor[] = [
+    anchorAt(r, 'top', (p.x - r.x) / r.w),
+    anchorAt(r, 'bottom', (p.x - r.x) / r.w),
+    anchorAt(r, 'left', (p.y - r.y) / r.h),
+    anchorAt(r, 'right', (p.y - r.y) / r.h),
+  ];
+  return cands.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a));
+}
+
 /**
  * 두 카드 사이에서 가장 가까운 연결점 한 쌍.
  * 서로를 향한 변을 우선하도록, 바깥을 향하지 않는 점에는 약간의 벌점을 준다.
@@ -57,17 +77,42 @@ export interface PathGeo {
   /** 끝점으로 들어오는 방향(라디안) */
   endAngle: number;
   mid: Pt;
+  /** 2차 곡선의 조절점(처진 실 등) — 선 위의 점을 구할 때 씀 */
+  ctrl?: Pt;
 }
 
-export function straightPath(s: Pt, t: Pt): PathGeo {
+/** 2차 곡선 위의 점과 그 점에서의 방향 */
+export function quadAt(s: Pt, c: Pt, t: Pt, u: number): { p: Pt; angle: number } {
+  const a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, d = u * u;
+  const p = { x: a * s.x + b * c.x + d * t.x, y: a * s.y + b * c.y + d * t.y };
+  const dx = 2 * (1 - u) * (c.x - s.x) + 2 * u * (t.x - c.x);
+  const dy = 2 * (1 - u) * (c.y - s.y) + 2 * u * (t.y - c.y);
+  return { p, angle: Math.atan2(dy, dx) };
+}
+
+function quadGeo(s: Pt, c: Pt, t: Pt): PathGeo {
+  return {
+    d: `M${s.x},${s.y} Q${c.x},${c.y} ${t.x},${t.y}`,
+    startAngle: Math.atan2(c.y - s.y, c.x - s.x),
+    endAngle: Math.atan2(t.y - c.y, t.x - c.x),
+    mid: quadAt(s, c, t, 0.5).p,
+    ctrl: c,
+  };
+}
+
+/** bend = 사용자가 끌어 옮긴 만큼(가운데 점 기준). 직선은 그 점을 지나는 완만한 곡선이 된다 */
+export function straightPath(s: Pt, t: Pt, bend?: Pt): PathGeo {
+  if (bend && (bend.x || bend.y)) return quadGeo(s, { x: (s.x + t.x) / 2 + bend.x * 2, y: (s.y + t.y) / 2 + bend.y * 2 }, t);
   const a = Math.atan2(t.y - s.y, t.x - s.x);
   return { d: `M${s.x},${s.y} L${t.x},${t.y}`, startAngle: a, endAngle: a, mid: { x: (s.x + t.x) / 2, y: (s.y + t.y) / 2 } };
 }
 
-export function curvePath(s: Anchor, t: Anchor): PathGeo {
+export function curvePath(s: Anchor, t: Anchor, bend?: Pt): PathGeo {
   const k = Math.min(160, Math.max(30, Math.hypot(t.x - s.x, t.y - s.y) * 0.4));
-  const c1 = { x: s.x + NORMAL[s.side].x * k, y: s.y + NORMAL[s.side].y * k };
-  const c2 = { x: t.x + NORMAL[t.side].x * k, y: t.y + NORMAL[t.side].y * k };
+  // 가운데가 bend만큼 움직이도록 두 조절점을 함께 옮긴다(3차 곡선 가운데 = 조절점 이동량의 0.75배)
+  const bx = (bend?.x ?? 0) / 0.75, by = (bend?.y ?? 0) / 0.75;
+  const c1 = { x: s.x + NORMAL[s.side].x * k + bx, y: s.y + NORMAL[s.side].y * k + by };
+  const c2 = { x: t.x + NORMAL[t.side].x * k + bx, y: t.y + NORMAL[t.side].y * k + by };
   const mid = {
     x: 0.125 * s.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * t.x,
     y: 0.125 * s.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * t.y,
@@ -81,31 +126,27 @@ export function curvePath(s: Anchor, t: Anchor): PathGeo {
 }
 
 /** 처진 실/철사: 두 점 사이를 아래로 늘어지게 */
-export function sagPath(s: Pt, t: Pt, ratio: number): PathGeo {
+export function sagPath(s: Pt, t: Pt, ratio: number, bend?: Pt): PathGeo {
   const dist = Math.hypot(t.x - s.x, t.y - s.y);
-  const c = { x: (s.x + t.x) / 2, y: (s.y + t.y) / 2 + Math.min(140, dist * ratio) };
-  return {
-    d: `M${s.x},${s.y} Q${c.x},${c.y} ${t.x},${t.y}`,
-    startAngle: Math.atan2(c.y - s.y, c.x - s.x),
-    endAngle: Math.atan2(t.y - c.y, t.x - c.x),
-    mid: { x: 0.25 * s.x + 0.5 * c.x + 0.25 * t.x, y: 0.25 * s.y + 0.5 * c.y + 0.25 * t.y },
-  };
+  const c = { x: (s.x + t.x) / 2 + (bend?.x ?? 0) * 2, y: (s.y + t.y) / 2 + Math.min(140, dist * ratio) + (bend?.y ?? 0) * 2 };
+  return quadGeo(s, c, t);
 }
 
 /** 90도로 꺾이는 선 (모서리는 살짝 둥글게) */
-export function stepPath(s: Anchor, t: Anchor, radius = 8): PathGeo {
+export function stepPath(s: Anchor, t: Anchor, bend?: Pt, radius = 8): PathGeo {
   const out = 18;
   const p1 = { x: s.x + NORMAL[s.side].x * out, y: s.y + NORMAL[s.side].y * out };
   const p2 = { x: t.x + NORMAL[t.side].x * out, y: t.y + NORMAL[t.side].y * out };
   const horizontal = s.side === 'left' || s.side === 'right';
   const pts: Pt[] = [s, p1];
   if (horizontal) {
-    const mx = (p1.x + p2.x) / 2;
-    if (t.side === 'left' || t.side === 'right') pts.push({ x: mx, y: p1.y }, { x: mx, y: p2.y });
+    const mx = (p1.x + p2.x) / 2 + (bend?.x ?? 0);
+    // 끝이 위·아래 변이면 기본은 한 번 꺾기, 사용자가 옮겼으면 세로 구간을 그만큼 옮긴다
+    if (t.side === 'left' || t.side === 'right' || bend?.x) pts.push({ x: mx, y: p1.y }, { x: mx, y: p2.y });
     else pts.push({ x: p2.x, y: p1.y });
   } else {
-    const my = (p1.y + p2.y) / 2;
-    if (t.side === 'top' || t.side === 'bottom') pts.push({ x: p1.x, y: my }, { x: p2.x, y: my });
+    const my = (p1.y + p2.y) / 2 + (bend?.y ?? 0);
+    if (t.side === 'top' || t.side === 'bottom' || bend?.y) pts.push({ x: p1.x, y: my }, { x: p2.x, y: my });
     else pts.push({ x: p1.x, y: p2.y });
   }
   pts.push(p2, t);
