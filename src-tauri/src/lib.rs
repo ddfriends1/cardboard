@@ -25,6 +25,12 @@ fn lean_claude(bin: PathBuf) -> Command {
   let wd = std::env::temp_dir().join("cardboard-claude");
   let _ = std::fs::create_dir_all(&wd);
   let mut c = Command::new(bin);
+  // 개발 중 다른 Claude 환경에서 물려받은 값이 섞이지 않게(특히 API 키가 있으면 구독 대신 API로 과금될 수 있음)
+  for (k, _) in std::env::vars() {
+    if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") || k == "ANTHROPIC_API_KEY" {
+      c.env_remove(k);
+    }
+  }
   c.current_dir(wd).args(["-p", "--output-format", "text", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
   c
 }

@@ -152,7 +152,7 @@ function CardPanel({ id }: { id: string }) {
 
   return (
     <aside className="inspector">
-      <header className="ins-head" data-tauri-drag-region>
+      <header className="ins-head">
         <span className="index-chip" style={{ background: color, color: textColorFor(color) }}>
           {card.index}
         </span>
@@ -385,7 +385,7 @@ function EdgePanel({ id }: { id: string }) {
 
   return (
     <aside className="inspector">
-      <header className="ins-head" data-tauri-drag-region>
+      <header className="ins-head">
         <span className="ins-head-title">{edge.kind === 'conversation' ? '대화 선' : '연결 선'}</span>
         <button className="icon-btn" onClick={() => app.selectEdge(null)} title="닫기">
           <Icon name="x" />
@@ -495,7 +495,7 @@ function BatchPanel({ ids }: { ids: string[] }) {
   const cards = ids.map((i) => bundle.cards[i]).filter(Boolean);
   return (
     <aside className="inspector">
-      <header className="ins-head" data-tauri-drag-region>
+      <header className="ins-head">
         <span className="ins-head-title">{cards.length}장 선택됨</span>
       </header>
       <div className="ins-scroll">

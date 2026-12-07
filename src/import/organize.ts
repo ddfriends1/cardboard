@@ -5,8 +5,9 @@ import type { BetaContentBlockParam, BetaToolUnion } from '@anthropic-ai/sdk/res
 import { useApp, CARD_W } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import { cardLine } from '../claude/context';
+import { anchorAt, curvePath, nearestPair, samplePath, type Rect } from '../lib/geometry';
 import { isApp, invoke } from '../platform';
-import type { ProjectBundle } from '../types';
+import type { Card, ProjectBundle } from '../types';
 
 export type Source =
   | { kind: 'text'; name: string; text: string; url?: string; note?: string }
@@ -89,7 +90,7 @@ function parse(raw: string): Organized {
   const e = raw.lastIndexOf('}');
   if (s < 0 || e < s) throw new Error('Claude의 정리 결과를 읽지 못했습니다. 다시 시도하세요');
   const j = JSON.parse(raw.slice(s, e + 1)) as { title?: string; summary?: string; cards?: Partial<ProposedCard>[]; links?: Partial<ProposedLink>[] };
-  return {
+  const result: Organized = {
     title: String(j.title ?? ''),
     summary: String(j.summary ?? ''),
     cards: (j.cards ?? [])
@@ -104,6 +105,19 @@ function parse(raw: string): Organized {
       })),
     links: (j.links ?? []).filter((l) => l && l.from && l.to && l.from !== l.to).map((l) => ({ from: String(l.from), to: String(l.to), why: String(l.why ?? '') })),
   };
+  result.cards = uniqueIds(result.cards);
+  return result;
+}
+
+/** 같은 번호가 두 번 오면 배치가 깨지므로 겹치는 번호는 새로 붙인다 */
+export function uniqueIds<T extends { id: string }>(cards: T[]): T[] {
+  const seen = new Set<string>();
+  return cards.map((c, i) => {
+    let id = c.id;
+    for (let n = i + 1; seen.has(id); n++) id = `x${n}`;
+    seen.add(id);
+    return { ...c, id };
+  });
 }
 
 export async function organize(source: Source, mode: Mode, extra: string): Promise<Organized> {
@@ -159,7 +173,7 @@ export async function organize(source: Source, mode: Mode, extra: string): Promi
 
 const ROW_H = 230;
 const GAP = 44;
-const PER_ROW = 6;
+const PER_ROW = 8;
 /** 층을 건너뛰는 선이 지나갈 빈 통로의 너비 */
 const LANE = 50;
 
@@ -193,11 +207,6 @@ export function layoutGraph(rootId: string, ids: string[], links: [string, strin
       waiting.set(next, waiting.get(next)! - 1);
       if (waiting.get(next) === 0 && !depth.has(next)) queue.push(next);
     }
-  }
-  // 2) 부모 없는 카드는 첫 자식 바로 위로 내린다
-  for (const i of ids) {
-    if (parents.get(i)!.length || !children.get(i)!.length) continue;
-    depth.set(i, Math.max(1, Math.min(...children.get(i)!.map((c) => depth.get(c)!)) - 1));
   }
   depth.set(rootId, 0);
   const all: [string, string][] = [...links, ...ids.filter((i) => !parents.get(i)!.length).map((i) => [rootId, i] as [string, string])];
@@ -289,7 +298,7 @@ export function placeOrganized(result: Organized, sourceName: string, sourceUrl:
   const cats = b.project.categories;
   const byPrefix = (p: string) => cats.find((c) => c.prefix === p && c.prefix !== 'AI') ?? cats[0];
   const srcCat = cats.find((c) => c.prefix === 'SR') ?? cats.find((c) => c.prefix === 'MM') ?? cats[0];
-  const picked = result.cards.filter((c) => c.pick);
+  const picked = uniqueIds(result.cards).filter((c) => c.pick);
   const newIds = new Set(picked.map((c) => c.id));
   const existing = new Map(Object.values(b.cards).map((c) => [c.index, c.id]));
   const onTab = new Set(b.canvases[tabId].placements.map((p) => p.cardId));
@@ -337,6 +346,58 @@ export function placeOrganized(result: Organized, sourceName: string, sourceUrl:
   // 자료 카드는 흐름의 시작점(들어오는 연결이 없는 카드)에만 잇는다 — 전부에 이으면 선이 부챗살처럼 엉킨다
   const hasParent = new Set(links.map((l) => l.to));
   for (const c of picked) if (!hasParent.has(c.id)) app.addEdge(tabId, srcId, made.get(c.id)!, 'link');
+  routeAroundCards(tabId, new Set([srcId, ...made.values()]));
   app.setEditing(null);
   app.select(srcId);
 }
+
+/** 카드 높이 어림값(아직 화면에 그려지기 전이므로 글 분량으로 계산) */
+function estimateHeight(c: Card): number {
+  const lines = (s: string, per: number) => s.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / per)), 0);
+  const fields = Object.values(c.fields).filter((v) => v.trim()).reduce((n, v) => n + lines(v, 14), 0);
+  return 44 + (c.title ? lines(c.title, 15) * 21 : 0) + fields * 19 + (c.body ? Math.min(10, lines(c.body, 19)) * 20 + 6 : 0);
+}
+
+/** 새로 만든 선 중 다른 카드를 가로지르는 것은 옆으로 휘어 놓는다 */
+function routeAroundCards(tabId: string, added: Set<string>) {
+  const app = useApp.getState();
+  const b = app.bundle!;
+  const cv = b.canvases[tabId];
+  const rects = new Map<string, Rect>(cv.placements.filter((p) => b.cards[p.cardId]).map((p) => [p.cardId, { x: p.x, y: p.y, w: p.w ?? CARD_W, h: p.h ?? estimateHeight(b.cards[p.cardId]) }]));
+  for (const e of cv.edges) {
+    if (!added.has(e.source) && !added.has(e.target)) continue;
+    const a = rects.get(e.source);
+    const z = rects.get(e.target);
+    if (!a || !z) continue;
+    // 위→아래 연결은 앞 카드의 아랫변에서 뒤 카드의 윗변으로(층 사이 빈 곳을 지나가게)
+    const down = z.y > a.y + a.h;
+    const up = a.y > z.y + z.h;
+    let [s, t] = nearestPair(a, z);
+    if (down || up) {
+      const sSide = down ? 'bottom' : 'top';
+      const tSide = down ? 'top' : 'bottom';
+      const dx = z.x - a.x;
+      const sT = Math.abs(dx) < 40 ? 0.5 : dx > 0 ? 0.65 : 0.35;
+      s = anchorAt(a, sSide, sT);
+      t = anchorAt(z, tSide, 0.5);
+      app.setEdgeGeometry(tabId, e.id, { ends: { s: { side: sSide, t: sT }, t: { side: tSide, t: 0.5 } } });
+    }
+    const others = [...rects].filter(([id]) => id !== e.source && id !== e.target).map(([, r]) => r);
+    const hits = (bx: number, by: number) => {
+      const pts = samplePath(curvePath(s, t, { x: bx, y: by }).d, 60);
+      return others.filter((r) => pts.some((p) => p.x > r.x - 6 && p.x < r.x + r.w + 6 && p.y > r.y - 6 && p.y < r.y + r.h + 6)).length;
+    };
+    let best = { bx: 0, by: 0, n: hits(0, 0) };
+    // 가까운 휨부터 시험: 좌우로, 필요하면 위아래로도
+    for (let k = 0; best.n > 0 && k <= 10; k++) {
+      for (const bx of k ? [k * 80, -k * 80] : [0]) {
+        for (const by of [0, -45, 45, -90, 90]) {
+          const n = hits(bx, by);
+          if (n < best.n) best = { bx, by, n };
+        }
+      }
+    }
+    if (best.bx || best.by) app.setEdgeGeometry(tabId, e.id, { bend: { x: best.bx, y: best.by } });
+  }
+}
+

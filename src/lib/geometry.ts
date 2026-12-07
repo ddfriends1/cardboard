@@ -222,3 +222,14 @@ export function hash01(s: string): number {
   }
   return ((h >>> 0) % 100000) / 100000;
 }
+
+/** 3차 곡선 경로(M … C …) 위의 점들 (겹침 검사용) */
+export function samplePath(d: string, n = 40): Pt[] {
+  const v = d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)!.map(Number);
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = v;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = i / n;
+    const a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, e = u ** 3;
+    return { x: a * x0 + b * x1 + c * x2 + e * x3, y: a * y0 + b * y1 + c * y2 + e * y3 };
+  });
+}
