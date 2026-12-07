@@ -102,6 +102,10 @@ interface State {
 
   addTab(name: string): void;
   renameTab(id: string, name: string): void;
+  updateTab(id: string, patch: { name?: string; description?: string }): void;
+  updateProjectInfo(patch: { name?: string; description?: string }): void;
+  /** 열려 있지 않은 프로젝트도 이름·설명 바꾸기 */
+  editProjectInfo(id: string, patch: { name?: string; description?: string }): Promise<void>;
   removeTab(id: string): void;
   moveTab(from: number, to: number): void;
   setActiveTab(id: string): void;
@@ -388,6 +392,32 @@ export const useApp = create<State>((set, get) => {
       set({ activeTabId: id, view: 'canvas' });
     },
     renameTab: (id, name) => mutate((b) => void (b.project.tabs.find((t) => t.id === id)!.name = name)),
+    updateTab: (id, patch) =>
+      mutate((b) => {
+        const tab = b.project.tabs.find((t) => t.id === id);
+        if (!tab) return;
+        if (patch.name !== undefined && patch.name.trim()) tab.name = patch.name.trim();
+        if (patch.description !== undefined) tab.description = patch.description.trim() || undefined;
+      }),
+    async editProjectInfo(id, patch) {
+      if (get().bundle?.project.id === id) {
+        get().updateProjectInfo(patch);
+        await get().flush();
+      } else {
+        const b = await get().storage.load(id);
+        if (!b) return;
+        if (patch.name !== undefined && patch.name.trim()) b.project.name = patch.name.trim();
+        if (patch.description !== undefined) b.project.description = patch.description.trim() || undefined;
+        b.project.updatedAt = now();
+        await get().storage.save(b);
+      }
+      await refreshList();
+    },
+    updateProjectInfo: (patch) =>
+      mutate((b) => {
+        if (patch.name !== undefined && patch.name.trim()) b.project.name = patch.name.trim();
+        if (patch.description !== undefined) b.project.description = patch.description.trim() || undefined;
+      }),
     removeTab(id) {
       const b = get().bundle;
       if (!b || b.project.tabs.length <= 1) return;

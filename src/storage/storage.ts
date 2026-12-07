@@ -13,6 +13,7 @@ export interface ProjectSummary {
   name: string;
   type: string;
   updatedAt: string;
+  description?: string;
   /** 탭 수 */
   tabs?: number;
   /** 카드 수(알 수 있을 때만) */
@@ -80,7 +81,7 @@ export const browserStorage: Storage = {
     const all = (await tx('readonly', (s) => s.getAll())) as ProjectBundle[];
     return all
       .map((b) => ({
-        id: b.project.id, name: b.project.name, type: b.project.type, updatedAt: b.project.updatedAt,
+        id: b.project.id, name: b.project.name, type: b.project.type, updatedAt: b.project.updatedAt, description: b.project.description,
         tabs: b.project.tabs.length, cards: Object.keys(b.cards).length, colors: b.project.categories.map((c) => c.color),
       }))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

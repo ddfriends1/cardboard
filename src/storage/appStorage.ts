@@ -44,7 +44,7 @@ export function createAppStorage(getRoot: () => Promise<string>): Storage & { di
     async list() {
       const ps = await scan();
       return ps
-        .map((p) => ({ id: p.id, name: p.name, type: p.type, updatedAt: p.updatedAt, tabs: p.tabs.length, colors: p.categories.map((c) => c.color) }))
+        .map((p) => ({ id: p.id, name: p.name, type: p.type, updatedAt: p.updatedAt, description: p.description, tabs: p.tabs.length, colors: p.categories.map((c) => c.color) }))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     },
     async load(id) {

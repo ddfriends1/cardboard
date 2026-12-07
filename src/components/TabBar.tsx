@@ -1,5 +1,6 @@
 // 위쪽: 탭(챕터·시퀀스 등) + 보기 전환 + 테마
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp, hasFlashcards, type View } from '../store';
 import { THEMES } from '../data/themes';
 import ThemeBackground from './ThemeBackground';
@@ -14,7 +15,11 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
   const app = useApp.getState();
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; left: number; top: number } | null>(null);
+  const openEditor = (id: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setEditing({ id, left: Math.min(r.left, window.innerWidth - 330), top: r.bottom + 6 });
+  };
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [themeOpen, setThemeOpen] = useState(false);
 
@@ -39,7 +44,7 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
           <div
             key={t.id}
             className={`tab ${t.id === activeTabId && view === 'canvas' ? 'active' : ''} ${t.id === activeTabId ? 'current' : ''}`}
-            draggable={editing !== t.id}
+            draggable
             onDragStart={() => setDragFrom(i)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => {
@@ -47,34 +52,24 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
               setDragFrom(null);
             }}
             onClick={() => app.setActiveTab(t.id)}
-            onDoubleClick={() => setEditing(t.id)}
-            title="더블클릭해서 이름 바꾸기 · 끌어서 순서 바꾸기"
+            onDoubleClick={(e) => openEditor(t.id, e.currentTarget)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openEditor(t.id, e.currentTarget);
+            }}
+            title={t.description ? `${t.name} — ${t.description}` : t.name}
           >
-            {editing === t.id ? (
-              <input
-                autoFocus
-                className="tab-input"
-                defaultValue={t.name}
-                onBlur={(e) => {
-                  app.renameTab(t.id, e.target.value.trim() || t.name);
-                  setEditing(null);
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              />
-            ) : (
-              <span>{t.name}</span>
-            )}
-            {bundle.project.tabs.length > 1 && editing !== t.id && (
-              <button
-                className="tab-x"
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  if (await askConfirm(`"${t.name}" 탭을 지울까요?`, { message: '카드는 목록에 남습니다.', okLabel: '삭제', danger: true })) app.removeTab(t.id);
-                }}
-              >
-                <Icon name="x" size={11} />
-              </button>
-            )}
+            <span>{t.name}</span>
+            <button
+              className="tab-more"
+              title="탭 정보"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEditor(t.id, e.currentTarget.parentElement as HTMLElement);
+              }}
+            >
+              <Icon name="more" size={12} />
+            </button>
           </div>
         ))}
         {bundle && (
@@ -83,6 +78,7 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
           </button>
         )}
       </div>
+      {editing && bundle && <TabEditor at={editing} onClose={() => setEditing(null)} />}
       <div className="topbar-right" data-tauri-drag-region>
         <div className="undo-group">
           <button className="icon-btn" disabled={!canUndo} onClick={() => app.undo()} title="되돌리기 (⌘Z)">
@@ -132,5 +128,56 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
         </div>
       </div>
     </header>
+  );
+}
+
+/** 탭 정보: 이름 · 설명 · 삭제 */
+function TabEditor({ at, onClose }: { at: { id: string; left: number; top: number }; onClose: () => void }) {
+  const bundle = useApp((s) => s.bundle)!;
+  const app = useApp.getState();
+  const tab = bundle.project.tabs.find((t) => t.id === at.id);
+  const [name, setName] = useState(tab?.name ?? '');
+  const [desc, setDesc] = useState(tab?.description ?? '');
+  if (!tab) return null;
+  const save = () => {
+    app.updateTab(tab.id, { name, description: desc });
+    onClose();
+  };
+  return createPortal(
+    <>
+      <div className="menu-scrim fixed" onMouseDown={save} />
+      <div
+        className="menu tab-editor"
+        style={{ position: 'fixed', left: at.left, top: at.top }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
+          if (e.key === 'Enter' && (e.metaKey || (e.target as HTMLElement).tagName === 'INPUT')) save();
+        }}
+      >
+        <label className="field-label">이름</label>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} />
+        <label className="field-label">설명</label>
+        <textarea rows={3} placeholder="이 탭에서 다루는 내용 (Claude에게도 전달됩니다)" value={desc} onChange={(e) => setDesc(e.target.value)} />
+        <div className="row between">
+          {bundle.project.tabs.length > 1 ? (
+            <button
+              className="btn ghost small danger"
+              onClick={async () => {
+                onClose();
+                if (await askConfirm(`"${tab.name}" 탭을 삭제할까요?`, { message: '카드는 목록에 남습니다.', okLabel: '삭제', danger: true })) app.removeTab(tab.id);
+              }}
+            >
+              <Icon name="trash" size={13} /> 탭 삭제
+            </button>
+          ) : (
+            <span />
+          )}
+          <button className="btn primary small" onClick={save}>
+            완료
+          </button>
+        </div>
+      </div>
+    </>,
+    document.body,
   );
 }

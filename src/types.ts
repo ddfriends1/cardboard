@@ -18,12 +18,16 @@ export interface Category {
 export interface Tab {
   id: string;
   name: string;
+  /** 이 탭(막·챕터 등)에 대한 설명 */
+  description?: string;
 }
 
 export interface Project {
   id: string;
   name: string;
   type: ProjectType;
+  /** 프로젝트 설명(로그라인·연구 질문 등) */
+  description?: string;
   categories: Category[];
   tabs: Tab[];
   /** 접두어별 마지막 색인 번호 */

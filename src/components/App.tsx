@@ -12,6 +12,8 @@ import CategoryDialog from './CategoryDialog';
 import { GraphView, TimelineView, BoardView, FlashcardView, ViewBg } from './Views';
 import QuickNote from './QuickNote';
 import Home from './Home';
+import ProjectInfoDialog from './ProjectInfoDialog';
+import ImportDialog from './ImportDialog';
 import type { ProjectType } from '../types';
 import ErrorBoundary from './ErrorBoundary';
 import { DialogHost } from './Dialogs';
@@ -28,6 +30,13 @@ export default function App() {
   const multiCount = useApp((s) => s.multiSelected.length);
   const [dialog, setDialog] = useState<'new' | 'settings' | 'categories' | null>(null);
   const [newType, setNewType] = useState<ProjectType | undefined>();
+  const [infoId, setInfoId] = useState<string | null>(null);
+  const [importing, setImporting] = useState<{ file?: File } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setImporting({ file: (e as CustomEvent<File | undefined>).detail });
+    window.addEventListener('cardboard:import', on);
+    return () => window.removeEventListener('cardboard:import', on);
+  }, []);
   const home = useApp((s) => s.home);
   // 좁은 화면(아이폰 등)에서는 사이드바를 닫은 채로 시작한다
   const narrow = () => window.innerWidth <= 960;
@@ -95,6 +104,7 @@ export default function App() {
               setDialog('new');
             }}
             onSettings={() => setDialog('settings')}
+            onProjectInfo={setInfoId}
           />
         ) : (
           <>
@@ -105,6 +115,7 @@ export default function App() {
               onNewProject={() => setDialog('new')}
               onSettings={() => setDialog('settings')}
               onCategories={() => setDialog('categories')}
+              onProjectInfo={setInfoId}
               onNavigate={() => narrow() && setSidebarOpen(false)}
             />
           </>
@@ -136,6 +147,8 @@ export default function App() {
         {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
         {dialog === 'categories' && bundle && <CategoryDialog onClose={() => setDialog(null)} />}
         {bundle && !home && <QuickNote />}
+        {importing && bundle && !home && <ImportDialog initialFile={importing.file} onClose={() => setImporting(null)} />}
+        {infoId && <ProjectInfoDialog id={infoId} onClose={() => setInfoId(null)} />}
         <DialogHost />
         {toast && <div className="toast">{toast}</div>}
       </div>

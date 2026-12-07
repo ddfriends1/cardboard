@@ -15,7 +15,7 @@ export function systemPrompt(b: ProjectBundle): string {
     .map((c) => `${c.prefix}=${c.name}`)
     .join(', ');
   return `당신은 ${info.role}입니다. 사용자는 카드 메모 앱 "Cardboard"에서 ${info.label} 프로젝트 "${b.project.name}"를 작업하고 있습니다.
-사용자가 보낸 카드와 현재 탭의 카드들을 읽고, 카드 위에 붙일 짧은 답변 카드를 씁니다.
+${b.project.description ? `프로젝트 설명: ${b.project.description}\n` : ''}사용자가 보낸 카드와 현재 탭의 카드들을 읽고, 카드 위에 붙일 짧은 답변 카드를 씁니다.
 
 답변 형식 (반드시 지킬 것):
 1. 첫 줄은 "# " 뒤에 15자 안팎의 제목.
@@ -53,7 +53,7 @@ export function tabContext(b: ProjectBundle, tabId: string): { text: string; tri
   const ordered = [...onTab].sort((a, c) => a.createdAt.localeCompare(c.createdAt));
   const build = (trimCount: number) =>
     [
-      `## 현재 탭 "${tab?.name ?? ''}"의 카드 (${onTab.length}장, 오래된 순)`,
+      `## 현재 탭 "${tab?.name ?? ''}"의 카드 (${onTab.length}장, 오래된 순)${tab?.description ? `\n탭 설명: ${tab.description}` : ''}`,
       ...ordered.map((c, i) => cardText(b, c, i < trimCount)),
       linked.length ? `## 탭 밖에 있지만 링크된 카드` : '',
       ...linked.map((c) => cardText(b, c, true)),

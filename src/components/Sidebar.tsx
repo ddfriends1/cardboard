@@ -7,21 +7,23 @@ import { exportToFolder, importFromFolder, canUseFolders } from '../storage/stor
 import { exportManuscript } from '../lib/exporters';
 import type { ProjectType } from '../types';
 import Icon from './Icon';
-import { askConfirm, askText } from './Dialogs';
+import { askConfirm } from './Dialogs';
 import { isApp, revealInFinder } from '../platform';
 import { noteProjectDeleted } from '../sync/sync';
 import AccountButton from './Account';
+import { openImport } from './ImportDialog';
 import Select from './Select';
 
 interface Props {
   onNewProject: () => void;
   onSettings: () => void;
   onCategories: () => void;
+  onProjectInfo: (id: string) => void;
   /** 카드·프로젝트로 이동한 뒤(좁은 화면이면 사이드바를 닫는다) */
   onNavigate?: () => void;
 }
 
-export default function Sidebar({ onNewProject, onSettings, onCategories, onNavigate }: Props) {
+export default function Sidebar({ onNewProject, onSettings, onCategories, onProjectInfo, onNavigate }: Props) {
   const projects = useApp((s) => s.projects);
   const bundle = useApp((s) => s.bundle);
   const selectedId = useApp((s) => s.selectedId);
@@ -149,14 +151,13 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
                   )}
                   <button
                     className="menu-item"
-                    onClick={async () => {
+                    onClick={() => {
                       setProjMenu(false);
-                      const name = await askText('프로젝트 이름', bundle.project.name, '바꾸기');
-                      if (name?.trim()) app.renameProject(name.trim());
+                      onProjectInfo(bundle.project.id);
                     }}
                   >
                     <Icon name="edit" size={14} />
-                    <span className="menu-label">이름 바꾸기</span>
+                    <span className="menu-label">프로젝트 정보</span>
                   </button>
                   <button
                     className="menu-item danger"
@@ -250,6 +251,9 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
           <>
             <button className="icon-btn" onClick={onCategories} title="카테고리 관리">
               <Icon name="tag" />
+            </button>
+            <button className="icon-btn" onClick={() => openImport()} title="자료 불러오기 (PDF·Word·한글·유튜브·Claude 대화)">
+              <Icon name="upload" />
             </button>
             <div className="rel">
               <button className="icon-btn" onClick={() => setExportMenu((v) => !v)} title="내보내기">

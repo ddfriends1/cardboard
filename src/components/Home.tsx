@@ -4,7 +4,7 @@ import { useApp } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import type { ProjectType } from '../types';
 import { useSync } from '../sync/sync';
-import { askConfirm, askText } from './Dialogs';
+import { askConfirm } from './Dialogs';
 import { noteProjectDeleted, noteProjectRestored } from '../sync/sync';
 import type { TrashItem } from '../storage/storage';
 import { isApp } from '../platform';
@@ -47,7 +47,7 @@ function Preview({ colors, seed }: { colors: string[]; seed: string }) {
   );
 }
 
-export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) => void; onSettings: () => void }) {
+export default function Home({ onNew, onSettings, onProjectInfo }: { onNew: (t?: ProjectType) => void; onSettings: () => void; onProjectInfo: (id: string) => void }) {
   const projects = useApp((s) => s.projects);
   const bundle = useApp((s) => s.bundle);
   const app = useApp.getState();
@@ -137,6 +137,7 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
                   <Preview colors={p.colors ?? []} seed={p.id} />
                   <div className="home-tile-info">
                     <b>{p.name}</b>
+                    {p.description && <span className="home-tile-desc">{p.description}</span>}
                     <span>
                       {PROJECT_TYPES[p.type as ProjectType]?.label ?? p.type}
                       {p.cards !== undefined ? ` · 카드 ${p.cards}장` : p.tabs ? ` · 탭 ${p.tabs}개` : ''} · {ago(p.updatedAt)}
@@ -157,17 +158,13 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
                       <div className="menu home-tile-menu" onClick={(e) => e.stopPropagation()}>
                         <button
                           className="menu-item"
-                          onClick={async () => {
+                          onClick={() => {
                             setMenu(null);
-                            const n = await askText('프로젝트 이름', p.name, '바꾸기');
-                            if (!n?.trim()) return;
-                            await app.openProject(p.id);
-                            app.renameProject(n.trim());
-                            await app.goHome();
+                            onProjectInfo(p.id);
                           }}
                         >
                           <Icon name="edit" size={14} />
-                          <span className="menu-label">이름 바꾸기</span>
+                          <span className="menu-label">정보 편집</span>
                         </button>
                         <button
                           className="menu-item danger"

@@ -315,6 +315,91 @@ async fn oauth_wait(port: u16) -> Result<String, String> {
   .map_err(|e| e.to_string())?
 }
 
+/// 링크 내용 가져오기(유튜브 자막·웹 글). 브라우저는 다른 사이트 내용을 직접 못 읽어서 앱이 대신 받는다.
+#[tauri::command]
+async fn fetch_url(url: String) -> Result<String, String> {
+  if !(url.starts_with("https://") || url.starts_with("http://")) {
+    return Err("주소는 http(s)로 시작해야 합니다".into());
+  }
+  tauri::async_runtime::spawn_blocking(move || {
+    let out = Command::new("/usr/bin/curl")
+      .args([
+        "-sSL", "--max-time", "30", "--compressed",
+        "-A", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "-H", "Accept-Language: ko-KR,ko;q=0.9,en;q=0.8",
+        &url,
+      ])
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+      Err(format!("가져오지 못했습니다: {}", String::from_utf8_lossy(&out.stderr).trim()))
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// 임시 폴더에 바이너리 파일 쓰기(base64) — 구독 방식에서 PDF를 Claude Code가 읽게 할 때
+#[tauri::command]
+fn write_temp_b64(name: String, b64: String) -> Result<String, String> {
+  fn decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let mut buf = 0u32;
+    let mut bits = 0;
+    for c in s.bytes() {
+      let v = match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        b'/' => 63,
+        b'=' | b'\n' | b'\r' => continue,
+        _ => return None,
+      } as u32;
+      buf = (buf << 6) | v;
+      bits += 6;
+      if bits >= 8 {
+        bits -= 8;
+        out.push((buf >> bits) as u8);
+      }
+    }
+    Some(out)
+  }
+  let bytes = decode(&b64).ok_or("파일 내용이 올바르지 않습니다")?;
+  let dir = std::env::temp_dir().join("cardboard-import");
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let p = dir.join(name.replace('/', "_"));
+  std::fs::write(&p, bytes).map_err(|e| e.to_string())?;
+  Ok(p.to_string_lossy().to_string())
+}
+
+/// 구독 방식으로 파일(PDF 등)을 읽고 답하게 하기: 읽기 도구만 허용
+#[tauri::command]
+async fn claude_cli_file(system: String, prompt: String, file: String) -> Result<String, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let bin = find_claude().ok_or("이 맥에서 claude 명령을 찾지 못했습니다. Claude Code를 설치하고 한 번 로그인해 주세요.")?;
+    let dir = Path::new(&file).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let mut child = Command::new(bin)
+      .args(["-p", "--output-format", "text", "--tools", "Read", "--allowedTools", "Read", "--add-dir", &dir, "--system-prompt", &system])
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::piped())
+      .spawn()
+      .map_err(|e| format!("claude 명령을 실행하지 못했습니다: {e}"))?;
+    child.stdin.take().ok_or("입력 연결 실패")?.write_all(format!("{prompt}\n\n자료 파일: {file}\n(위 파일을 Read 도구로 읽으세요)").as_bytes()).map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+      Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+      Err(format!("claude 명령 오류: {}", String::from_utf8_lossy(&out.stderr).trim()))
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
 /// Google 토큰 받기용 POST (macOS 기본 curl 사용 — 추가 라이브러리 없이)
 #[tauri::command]
 async fn http_post_form(url: String, body: String) -> Result<String, String> {
@@ -472,7 +557,10 @@ pub fn run() {
       open_external,
       oauth_wait,
       http_post_form,
-      set_space_pan
+      set_space_pan,
+      fetch_url,
+      write_temp_b64,
+      claude_cli_file
     ])
     .run(tauri::generate_context!())
     .expect("앱을 시작하지 못했습니다");

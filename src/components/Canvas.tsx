@@ -27,6 +27,7 @@ import ThemedEdge, { type ThemedEdgeType } from './ThemedEdge';
 import Icon from './Icon';
 import { askClaude } from '../claude/claude';
 import { askConfirm } from './Dialogs';
+import { openImport } from './ImportDialog';
 import { isApp, invoke } from '../platform';
 import { PASTELS } from '../lib/color';
 
@@ -255,6 +256,7 @@ function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClos
           <>
             {item('plus', '카드 추가', () => onInsert(ctx.flow, { x: ctx.x, y: ctx.y }), '', '더블클릭')}
             {item('frame', '묶음 상자 추가', () => app.addGroup(tabId, { title: '', x: ctx.flow.x, y: ctx.flow.y, w: 640, h: 420, color: '#DDD7F4' }), '', 'F')}
+            {item('upload', '자료 불러오기', () => openImport())}
           </>
         )}
         {ctx.kind === 'edge' && ctx.id && (
@@ -289,6 +291,7 @@ export default function Canvas() {
   const app = useMemo(() => useApp.getState(), []);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const canvas = bundle.canvases[tabId];
+  const tabInfo = bundle.project.tabs.find((t) => t.id === tabId);
   const [nodes, setNodes] = useState<AnyNode[]>([]);
   const [ctx, setCtx] = useState<Ctx>(null);
   const [menu, setMenu] = useState<{ screen: { x: number; y: number }; flow: { x: number; y: number }; from?: string } | null>(null);
@@ -578,6 +581,13 @@ export default function Canvas() {
   // 사이드바 색인의 카드 → 이 탭에도 배치 / 도구 막대의 카드 종류 → 새 카드
   const onDrop = (e: React.DragEvent) => {
     const flow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    // 파일을 끌어다 놓으면 자료 불러오기
+    const dropped = e.dataTransfer.files?.[0];
+    if (dropped) {
+      e.preventDefault();
+      openImport(dropped);
+      return;
+    }
     const cardId = e.dataTransfer.getData('application/cardboard-card');
     const catId = e.dataTransfer.getData('application/cardboard-category');
     if (cardId) app.placeCard(cardId, tabId, flow.x - CARD_W / 2, flow.y - 20);
@@ -675,6 +685,12 @@ export default function Canvas() {
             setMenu(null);
           }}
         />
+      )}
+      {tabInfo?.description && (
+        <div className="canvas-tabdesc" title="탭 이름을 더블클릭해서 편집">
+          <b>{tabInfo.name}</b>
+          {tabInfo.description}
+        </div>
       )}
       {canvas.placements.length === 0 && (
         <div className="canvas-empty">
