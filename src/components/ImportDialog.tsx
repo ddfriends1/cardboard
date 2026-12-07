@@ -122,7 +122,7 @@ export default function ImportDialog({ init = {}, onClose }: { init?: ImportInit
             {result.cards.length > 0 && (
               <>
                 <div className="row between">
-                  <span className="field-label">카드 {result.cards.length}장 · 추가할 것만 고르세요</span>
+                  <span className="field-label">카드 {result.cards.length}장 · 연결 {result.links.length}개 · 추가할 것만 고르세요</span>
                   <button className="text-btn" onClick={() => setResult({ ...result, cards: result.cards.map((c) => ({ ...c, pick: picked !== result.cards.length })) })}>
                     {picked === result.cards.length ? '모두 해제' : '모두 선택'}
                   </button>

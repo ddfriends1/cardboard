@@ -18,14 +18,25 @@ fn find_claude() -> Option<PathBuf> {
   candidates.iter().map(PathBuf::from).find(|p| p.exists())
 }
 
+/// 토큰 아끼기: Claude Code의 개인 설정(MCP 서버·스킬·CLAUDE.md·자동 메모리·플러그인)을 싣지 않는다.
+/// 이것들이 실리면 카드 한 장 보낼 때마다 수십만 토큰이 붙는다. 로그인과 사용자가 고른 모델은 그대로다.
+/// 빈 폴더에서 실행해 주변의 CLAUDE.md도 읽지 않게 한다.
+fn lean_claude(bin: PathBuf) -> Command {
+  let wd = std::env::temp_dir().join("cardboard-claude");
+  let _ = std::fs::create_dir_all(&wd);
+  let mut c = Command::new(bin);
+  c.current_dir(wd).args(["-p", "--output-format", "text", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
+  c
+}
+
 /// Claude 구독 방식: `claude -p`에 대화 내용을 넘기고 답을 받는다.
 /// 도구는 모두 끄고(--tools ""), 앱이 만든 시스템 지시문만 쓴다.
 #[tauri::command]
 async fn claude_cli(system: String, prompt: String) -> Result<String, String> {
   tauri::async_runtime::spawn_blocking(move || {
     let bin = find_claude().ok_or("이 맥에서 claude 명령을 찾지 못했습니다. Claude Code를 설치하고 한 번 로그인해 주세요.")?;
-    let mut child = Command::new(bin)
-      .args(["-p", "--output-format", "text", "--tools", "", "--system-prompt", &system])
+    let mut child = lean_claude(bin)
+      .args(["--tools", "", "--system-prompt", &system])
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .stderr(Stdio::piped())
@@ -381,8 +392,8 @@ async fn claude_cli_file(system: String, prompt: String, file: String) -> Result
   tauri::async_runtime::spawn_blocking(move || {
     let bin = find_claude().ok_or("이 맥에서 claude 명령을 찾지 못했습니다. Claude Code를 설치하고 한 번 로그인해 주세요.")?;
     let dir = Path::new(&file).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    let mut child = Command::new(bin)
-      .args(["-p", "--output-format", "text", "--tools", "Read", "--allowedTools", "Read", "--add-dir", &dir, "--system-prompt", &system])
+    let mut child = lean_claude(bin)
+      .args(["--tools", "Read", "--allowedTools", "Read", "--add-dir", &dir, "--system-prompt", &system])
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .stderr(Stdio::piped())

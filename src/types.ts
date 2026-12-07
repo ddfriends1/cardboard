@@ -109,6 +109,8 @@ export interface Edge {
   source: string;
   target: string;
   kind: EdgeKind;
+  /** 두 카드가 어떤 관계인지(선을 고르면 오른쪽 패널에 보임) */
+  note?: string;
   /** 이 선만의 모양. 없으면 설정의 기본 모양 */
   look?: Partial<EdgeLook>;
   /** 사용자가 끌어 옮긴 선 끝 위치(카드의 변 + 비율). 없으면 자동(가장 가까운 점) */

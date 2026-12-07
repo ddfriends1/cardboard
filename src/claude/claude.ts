@@ -19,22 +19,26 @@ export const BATCH_PRESETS = [
   { label: '다음 전개 제안', prompt: '선택한 카드들을 바탕으로 이어질 전개를 몇 가지 제안해 줘.' },
 ];
 
-function cardAsTurnText(b: ProjectBundle, id: string): string {
+function cardAsTurnText(b: ProjectBundle, id: string, withDetail = false): string {
   const c = b.cards[id];
-  if (c.author === 'claude') return [c.title ? `# ${c.title}` : '', c.body, c.fullAnswer ? `===자세히===\n${c.fullAnswer}` : ''].filter(Boolean).join('\n');
+  if (c.author === 'claude') return [c.title ? `# ${c.title}` : '', c.body, withDetail && c.fullAnswer ? `===자세히===\n${c.fullAnswer}` : ''].filter(Boolean).join('\n');
   const fields = Object.entries(c.fields).filter(([, v]) => v.trim()).map(([k, v]) => `${k}: ${v}`).join(' / ');
   return [`[${c.index}] ${c.title}`.trim(), fields, c.body].filter(Boolean).join('\n');
 }
 
 /** API 요청용 대화 목록: 첫 사용자 메시지 앞에 탭 전체 내용(캐시 대상)을 붙인다 */
 function buildMessages(b: ProjectBundle, tabId: string, sourceIds: string[], instruction?: string) {
-  const { text: ctx, trimmed } = tabContext(b, tabId);
+  const inTurns = new Set(sourceIds.length === 1 ? threadChain(b, sourceIds[0]).map((c) => c.id) : sourceIds);
+  const { text: ctx, trimmed } = tabContext(b, tabId, sourceIds, inTurns);
   const turns: { role: 'user' | 'assistant'; text: string }[] = [];
 
   if (sourceIds.length === 1) {
-    for (const c of threadChain(b, sourceIds[0])) {
+    const chain = threadChain(b, sourceIds[0]);
+    const lastAi = [...chain].reverse().find((c) => c.author === 'claude')?.id;
+    for (const c of chain) {
       const role = c.author === 'claude' ? 'assistant' : 'user';
-      const text = cardAsTurnText(b, c.id);
+      // 예전 답변의 '자세히'는 다시 보내지 않는다(바로 앞 답변만)
+      const text = cardAsTurnText(b, c.id, c.id === lastAi);
       const last = turns[turns.length - 1];
       if (last && last.role === role) last.text += `\n\n${text}`;
       else turns.push({ role, text });
@@ -55,7 +59,7 @@ function buildMessages(b: ProjectBundle, tabId: string, sourceIds: string[], ins
   const messages: BetaMessageParam[] = turns.map((t, i) => {
     if (i !== 0) return { role: t.role, content: t.text };
     const content: BetaContentBlockParam[] = [
-      { type: 'text', text: ctx, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: ctx },
       { type: 'text', text: t.text },
     ];
     return { role: 'user', content };
@@ -131,7 +135,7 @@ export async function askClaude(sourceIds: string[], instruction?: string): Prom
   // 2) 요청
   const fresh = useApp.getState().bundle!;
   const { messages, trimmed } = buildMessages(fresh, tabId, sourceIds, instruction);
-  if (trimmed) app.showToast('탭이 커서 오래된 카드는 요약해 보냄');
+  if (trimmed) app.showToast('탭이 커서 오래된 카드 일부는 빼고 보냄');
   const system = systemPrompt(fresh);
 
   let raw = '';

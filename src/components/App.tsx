@@ -15,6 +15,8 @@ import Home from './Home';
 import ProjectInfoDialog from './ProjectInfoDialog';
 import ImportDialog from './ImportDialog';
 import { onOpenImport, type ImportInit } from '../import/openImport';
+import LinkFinderDialog from './LinkFinderDialog';
+import { onOpenLinkFinder } from '../claude/openLinkFinder';
 import type { ProjectType } from '../types';
 import ErrorBoundary from './ErrorBoundary';
 import { DialogHost } from './Dialogs';
@@ -34,6 +36,8 @@ export default function App() {
   const [infoId, setInfoId] = useState<string | null>(null);
   const [importing, setImporting] = useState<ImportInit | null>(null);
   useEffect(() => onOpenImport(setImporting), []);
+  const [linking, setLinking] = useState<string[] | null>(null);
+  useEffect(() => onOpenLinkFinder(setLinking), []);
   const home = useApp((s) => s.home);
   // 좁은 화면(아이폰 등)에서는 사이드바를 닫은 채로 시작한다
   const narrow = () => window.innerWidth <= 960;
@@ -119,6 +123,7 @@ export default function App() {
         )}
         <main className="main">
           <TabBar onToggleSidebar={() => setSidebarOpen((v) => !v)} />
+          <div className="work">
           {bundle && (
             <div className="view">
               {/* 타임라인·보드·복습은 내용이 스크롤되므로 바탕은 바깥에 고정해서 깐다 */}
@@ -132,13 +137,14 @@ export default function App() {
               </ErrorBoundary>
             </div>
           )}
+          {showInspector && (
+            <ErrorBoundary key={selectedId ?? edgeId ?? 'multi'} label="오른쪽 패널">
+              <Inspector />
+            </ErrorBoundary>
+          )}
+          </div>
         </main>
           </>
-        )}
-        {showInspector && (
-          <ErrorBoundary key={selectedId ?? edgeId ?? 'multi'} label="오른쪽 패널">
-            <Inspector />
-          </ErrorBoundary>
         )}
         {dialog === 'new' && (
           <ErrorBoundary label="새 프로젝트 창" onClose={() => setDialog(null)}>
@@ -164,6 +170,11 @@ export default function App() {
         {infoId && (
           <ErrorBoundary label="프로젝트 정보 창" onClose={() => setInfoId(null)}>
             <ProjectInfoDialog id={infoId} onClose={() => setInfoId(null)} />
+          </ErrorBoundary>
+        )}
+        {linking && bundle && !home && (
+          <ErrorBoundary label="연결 찾기 창" onClose={() => setLinking(null)}>
+            <LinkFinderDialog ids={linking} onClose={() => setLinking(null)} />
           </ErrorBoundary>
         )}
         <DialogHost />

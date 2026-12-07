@@ -28,6 +28,7 @@ import Icon from './Icon';
 import { askClaude } from '../claude/claude';
 import { askConfirm } from './dialogStore';
 import { openImport } from '../import/openImport';
+import { openLinkFinder } from '../claude/openLinkFinder';
 import { isApp, invoke } from '../platform';
 import { PASTELS } from '../lib/color';
 
@@ -220,6 +221,7 @@ function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClos
             {one && item('edit', '바로 쓰기', () => app.setEditing(one.id), '', '더블클릭')}
             {cards.some((c) => c.author === 'user') &&
               item('sparkle', cards.length > 1 ? 'Claude에게 함께 보내기' : 'Claude에게 보내기', () => askClaude(cards.filter((c) => c.author === 'user').map((c) => c.id)))}
+            {cards.length > 1 && item('link', '연결 찾기', () => openLinkFinder(ids))}
             <div className="ctx-colors">
               {PASTELS.slice(0, 10).map((c) => (
                 <button

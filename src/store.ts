@@ -120,7 +120,8 @@ interface State {
   moveMany(tabId: string, cards: { id: string; x: number; y: number }[]): void;
   resizeCard(tabId: string, cardId: string, r: { x: number; y: number; w: number; h: number }): void;
 
-  addEdge(tabId: string, source: string, target: string, kind: EdgeKind): void;
+  addEdge(tabId: string, source: string, target: string, kind: EdgeKind, note?: string): void;
+  setEdgeNote(tabId: string, id: string, note: string): void;
   updateEdge(tabId: string, id: string, look: Partial<EdgeLook> | undefined): void;
   removeEdge(tabId: string, edgeId: string): void;
   /** 선 끝 위치·가운데 위치 바꾸기 (undefined면 자동으로 되돌림) */
@@ -556,12 +557,17 @@ export const useApp = create<State>((set, get) => {
         }
       }),
 
-    addEdge(tabId, source, target, kind) {
+    setEdgeNote: (tabId, id, note) =>
+      mutate((b) => {
+        const e = b.canvases[tabId]?.edges.find((x) => x.id === id);
+        if (e) e.note = note.trim() || undefined;
+      }),
+    addEdge(tabId, source, target, kind, note) {
       if (source === target) return;
       mutate((b) => {
         const cv = b.canvases[tabId];
         if (cv.edges.some((e) => e.source === source && e.target === target)) return;
-        cv.edges.push({ id: uid('e'), source, target, kind });
+        cv.edges.push({ id: uid('e'), source, target, kind, ...(note ? { note } : {}) });
       });
     },
     setEdgeGeometry: (tabId, id, patch) =>

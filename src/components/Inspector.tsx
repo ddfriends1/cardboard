@@ -13,6 +13,7 @@ import CardEditor from './CardEditor';
 import Icon from './Icon';
 import { askConfirm } from './dialogStore';
 import Select from './Select';
+import { openLinkFinder } from '../claude/openLinkFinder';
 
 export default function Inspector() {
   const multi = useApp((s) => s.multiSelected);
@@ -394,6 +395,10 @@ function EdgePanel({ id }: { id: string }) {
         <div className="hint">
           {s?.index} → {t?.index} · 끝점과 가운데 손잡이를 끌어 조정 (더블클릭: 자동)
         </div>
+        <div className="field">
+          <div className="label">관계</div>
+          <input key={edge.id} defaultValue={edge.note ?? ''} placeholder="이 선이 뜻하는 관계" onBlur={(e) => e.target.value.trim() !== (edge.note ?? '') && app.setEdgeNote(tabId, id, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.target as HTMLInputElement).blur()} />
+        </div>
         {(edge.ends || edge.bend) && (
           <button className="btn ghost left" onClick={() => app.setEdgeGeometry(tabId, id, { ends: undefined, bend: undefined })}>
             위치 자동으로
@@ -501,6 +506,9 @@ function BatchPanel({ ids }: { ids: string[] }) {
             </span>
           ))}
         </div>
+        <button className="btn" onClick={() => openLinkFinder(ids)} title="고른 카드들 사이의 관계를 Claude가 찾아 선으로 제안합니다">
+          <Icon name="link" size={14} /> 연결 찾기
+        </button>
         <div className="claude-block">
           <div className="label">
             <Icon name="sparkle" size={13} /> Claude에게 함께 보내기
