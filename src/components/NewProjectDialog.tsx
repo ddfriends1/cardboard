@@ -6,6 +6,7 @@ import type { ProjectType } from '../types';
 import Icon from './Icon';
 import { TYPE_ICON } from './Home';
 import { openImport } from './ImportDialog';
+import ClaudeExportHelp from './ClaudeExportHelp';
 import { ACCEPT } from '../import/sources';
 
 export default function NewProjectDialog({ onClose, initialType = 'scenario' }: { onClose: () => void; initialType?: ProjectType }) {
@@ -67,7 +68,10 @@ export default function NewProjectDialog({ onClose, initialType = 'scenario' }: 
           <dt>탭</dt>
           <dd>{info.tabs.join(' · ')}</dd>
         </dl>
-        <div className="label">자료로 시작 (선택)</div>
+        <div className="row between">
+          <div className="label">자료로 시작 (선택)</div>
+          <ClaudeExportHelp />
+        </div>
         <div className="seg full">
           {(
             [

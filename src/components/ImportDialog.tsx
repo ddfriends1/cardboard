@@ -9,6 +9,7 @@ import type { ClaudeConversation } from '../import/extract';
 import { isApp } from '../platform';
 import Icon from './Icon';
 import Select from './Select';
+import ClaudeExportHelp from './ClaudeExportHelp';
 
 type Tab = 'file' | 'link' | 'paste';
 
@@ -184,6 +185,9 @@ export default function ImportDialog({ init = {}, onClose }: { init?: ImportInit
               ))}
             </div>
 
+            <div className="row end help-row">
+              <ClaudeExportHelp />
+            </div>
             {tab === 'file' && (
               <>
                 <div
