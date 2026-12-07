@@ -1,5 +1,6 @@
 // 무한 캔버스. Figma처럼: 아래 도구 막대에서 카드 종류를 골라 놓거나, 빈 곳을 더블클릭해 종류를 고른다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ReactFlow,
   MiniMap,
@@ -24,6 +25,9 @@ import { AI_CATEGORY_ID } from '../data/projectTypes';
 import CardNode, { type CardNodeType } from './CardNode';
 import ThemedEdge, { type ThemedEdgeType } from './ThemedEdge';
 import Icon from './Icon';
+import { askClaude } from '../claude/claude';
+import { askConfirm } from './Dialogs';
+import { PASTELS } from '../lib/color';
 
 type GroupNodeType = Node<{ groupId: string; title: string; color: string }, 'group'>;
 type AnyNode = CardNodeType | GroupNodeType;
@@ -180,10 +184,75 @@ const isTyping = () => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 };
 
+type Ctx = { x: number; y: number; flow: { x: number; y: number }; kind: 'card' | 'pane' | 'edge'; id?: string } | null;
+
+/** 오른쪽 클릭 메뉴: 카드 · 빈 곳 · 선 */
+function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClose: () => void; onInsert: (flow: { x: number; y: number }, screen: { x: number; y: number }) => void }) {
+  const app = useApp.getState();
+  const bundle = useApp((s) => s.bundle)!;
+  const tabId = useApp((s) => s.activeTabId)!;
+  const card = ctx.kind === 'card' && ctx.id ? bundle.cards[ctx.id] : null;
+  const item = (icon: Parameters<typeof Icon>[0]['name'], label: string, fn: () => void, extra = '', kbd?: string) => (
+    <button
+      className={`menu-item ${extra}`}
+      onClick={() => {
+        onClose();
+        fn();
+      }}
+    >
+      <Icon name={icon} size={14} />
+      <span className="menu-label">{label}</span>
+      {kbd && <span className="kbd">{kbd}</span>}
+    </button>
+  );
+  return (
+    createPortal(<>
+      <div className="menu-scrim fixed" onMouseDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
+      <div className="menu ctx-menu" style={{ position: 'fixed', left: ctx.x, top: ctx.y }}>
+        {card && (
+          <>
+            {item('edit', '카드에서 바로 쓰기', () => app.setEditing(card.id), '', '더블클릭')}
+            {card.author === 'user' && item('sparkle', 'Claude에게 보내기', () => askClaude([card.id]))}
+            <div className="ctx-colors">
+              {PASTELS.slice(0, 10).map((c) => (
+                <button key={c} className="swatch" style={{ background: c }} title="카드 색" onClick={() => (app.updateCard(card.id, { color: c }), onClose())} />
+              ))}
+            </div>
+            <div className="menu-sep" />
+            {item('copy', '복제', () => app.duplicateCard(card.id))}
+            {item('layers', '이 탭에서 빼기', () => app.removeFromTab(card.id, tabId), '', '⌫')}
+            {item(
+              'trash',
+              '카드 삭제',
+              async () => {
+                if (await askConfirm(`${card.index} 카드를 지울까요?`, { message: '모든 탭에서 사라집니다. ⌘Z로 되돌릴 수 있어요.', okLabel: '삭제', danger: true })) app.deleteCard(card.id);
+              },
+              'danger',
+            )}
+          </>
+        )}
+        {ctx.kind === 'pane' && (
+          <>
+            {item('plus', '여기에 카드 추가', () => onInsert(ctx.flow, { x: ctx.x, y: ctx.y }), '', '더블클릭')}
+            {item('frame', '묶음 상자 추가', () => app.addGroup(tabId, { title: '', x: ctx.flow.x, y: ctx.flow.y, w: 640, h: 420, color: '#DDD7F4' }), '', 'F')}
+          </>
+        )}
+        {ctx.kind === 'edge' && ctx.id && (
+          <>
+            {item('edit', '선 모양 바꾸기', () => app.selectEdge(ctx.id!))}
+            {item('trash', '선 지우기', () => app.removeEdge(tabId, ctx.id!), 'danger', '⌫')}
+          </>
+        )}
+      </div>
+    </>, document.body)
+  );
+}
+
 // ReactFlow에 넘기는 설정 값은 매번 새로 만들면 내부 상태가 계속 다시 맞춰지며 무한 갱신이 생기므로 밖에 고정해 둔다.
 const DELETE_KEYS = ['Backspace', 'Delete'];
 const MULTI_KEYS = ['Shift', 'Meta'];
-const PAN_BUTTONS = [1, 2];
+// 가운데 버튼으로 화면 이동(오른쪽 버튼은 메뉴)
+const PAN_BUTTONS = [1];
 const FIT_OPTIONS = { padding: 0.25, maxZoom: 1 };
 const PRO_OPTIONS = { hideAttribution: true };
 
@@ -200,6 +269,7 @@ export default function Canvas() {
   const { screenToFlowPosition, fitView } = useReactFlow();
   const canvas = bundle.canvases[tabId];
   const [nodes, setNodes] = useState<AnyNode[]>([]);
+  const [ctx, setCtx] = useState<Ctx>(null);
   const [menu, setMenu] = useState<{ screen: { x: number; y: number }; flow: { x: number; y: number }; from?: string } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const dragGroup = useRef<{ id: string; x: number; y: number; members: { id: string; x: number; y: number }[] } | null>(null);
@@ -423,6 +493,20 @@ export default function Canvas() {
     [app, tabId, screenToFlowPosition],
   );
 
+  const openCtx = (e: React.MouseEvent | MouseEvent, kind: 'card' | 'pane' | 'edge', id?: string) => {
+    e.preventDefault();
+    // 메뉴는 화면 맨 위층에 띄우므로 화면 좌표 그대로, 화면 밖으로 나가지 않게만 조정
+    const h = kind === 'card' ? 300 : 110;
+    setCtx({
+      x: Math.min(e.clientX, window.innerWidth - 236),
+      y: e.clientY + h > window.innerHeight ? Math.max(8, e.clientY - h) : e.clientY,
+      flow: screenToFlowPosition({ x: e.clientX, y: e.clientY }),
+      kind,
+      id,
+    });
+    if (kind === 'card' && id) app.select(id);
+  };
+
   const onPaneClick = (e: React.MouseEvent) => {
     if (tool.kind === 'place') placeNew(tool.categoryId, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
     else app.setEditing(null);
@@ -472,6 +556,9 @@ export default function Canvas() {
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onConnectEnd={onConnectEnd}
+        onNodeContextMenu={(e, n) => n.type === 'card' && openCtx(e, 'card', n.id)}
+        onPaneContextMenu={(e) => openCtx(e, 'pane')}
+        onEdgeContextMenu={(e, ed) => openCtx(e, 'edge', ed.id)}
         onNodeDragStart={onNodeDragStart}
         onNodeDragStop={onNodeDragStop}
         onPaneClick={onPaneClick}
@@ -510,6 +597,16 @@ export default function Canvas() {
         <ZoomControls />
       </ReactFlow>
       <Toolbar onAddGroup={addGroup} />
+      {ctx && (
+        <ContextMenu
+          ctx={ctx}
+          onClose={() => setCtx(null)}
+          onInsert={(flow, screen) => {
+            const r = wrapRef.current!.getBoundingClientRect();
+            setMenu({ screen: { x: Math.min(screen.x - r.left, r.width - 230), y: Math.min(screen.y - r.top, r.height - 320) }, flow });
+          }}
+        />
+      )}
       {menu && (
         <InsertMenu
           at={menu.screen}

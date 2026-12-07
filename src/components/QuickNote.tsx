@@ -1,6 +1,7 @@
 // 빠른 메모: ⌘/Ctrl + Shift + M 으로 어디서든 바로 카드 추가 (맥 앱에서는 전역 단축키로 확장 예정)
 import { useEffect, useState } from 'react';
 import { useApp } from '../store';
+import Select from './Select';
 
 
 export default function QuickNote() {
@@ -48,13 +49,7 @@ export default function QuickNote() {
           }}
         />
         <div className="row">
-          <select value={cat} onChange={(e) => setCat(e.target.value)}>
-            {bundle.project.categories.filter((c) => c.prefix !== 'AI').map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <Select value={cat} onChange={setCat} options={bundle.project.categories.filter((c) => c.prefix !== 'AI').map((c) => ({ value: c.id, label: c.name, color: c.color }))} />
           <button className="btn primary" disabled={!text.trim()} onClick={save}>
             저장
           </button>

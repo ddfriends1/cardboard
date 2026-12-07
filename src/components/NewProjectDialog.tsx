@@ -29,7 +29,8 @@ export default function NewProjectDialog({ onClose, initialType = 'scenario' }: 
         <input className="big-input" autoFocus placeholder="프로젝트 이름" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
         <div className="choice-grid four">
           {(Object.keys(PROJECT_TYPES) as ProjectType[]).map((t) => (
-            <button key={t} className={`choice ${t === type ? 'on' : ''}`} onClick={() => setType(t)}>
+            <button key={t} className={`choice type-choice ${t === type ? 'on' : ''}`} onClick={() => setType(t)}>
+              <Icon name={({ scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask' } as const)[t]} size={17} />
               <b>{PROJECT_TYPES[t].label}</b>
             </button>
           ))}

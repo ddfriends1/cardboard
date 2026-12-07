@@ -12,6 +12,7 @@ import type { EdgeEnd, EdgeLook } from '../types';
 import CardEditor from './CardEditor';
 import Icon from './Icon';
 import { askConfirm } from './Dialogs';
+import Select from './Select';
 
 export default function Inspector() {
   const multi = useApp((s) => s.multiSelected);
@@ -154,13 +155,14 @@ function CardPanel({ id }: { id: string }) {
         <span className="index-chip" style={{ background: color, color: textColorFor(color) }}>
           {card.index}
         </span>
-        <select className="bare" value={card.categoryId} onChange={(e) => app.updateCard(id, { categoryId: e.target.value })} title="카테고리 (바꾸면 색인도 새 접두어로 바뀝니다)">
-          {userCats.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <Select
+          variant="bare"
+          className="grow-select"
+          value={card.categoryId}
+          title="카테고리 (바꾸면 색인도 새 접두어로 바뀝니다)"
+          options={userCats.map((c) => ({ value: c.id, label: c.name, color: c.color, hint: c.prefix }))}
+          onChange={(v) => app.updateCard(id, { categoryId: v })}
+        />
         <button className="icon-btn" onClick={() => app.select(null)} title="닫기">
           <Icon name="x" />
         </button>

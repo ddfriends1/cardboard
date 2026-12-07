@@ -42,6 +42,25 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', flush);
   }, [init]);
 
+  // ⌘Z 되돌리기 · ⇧⌘Z(또는 ⌘Y) 다시 하기 — 글을 쓰는 칸 안에서는 그 칸의 기본 되돌리기를 쓴다
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      const st = useApp.getState();
+      if (st.home || !st.bundle) return;
+      e.preventDefault();
+      const redo = k === 'y' || e.shiftKey;
+      const ok = redo ? st.redo() : st.undo();
+      if (ok) st.showToast(redo ? '다시 했습니다' : '되돌렸습니다');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // 복습 보기는 공부·연구에만
   useEffect(() => {
     if (view === 'flashcards' && !hasFlashcards(bundle)) useApp.getState().setView('canvas');

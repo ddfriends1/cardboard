@@ -9,24 +9,9 @@ import type { ProjectType } from '../types';
 import Icon from './Icon';
 import { askConfirm, askText } from './Dialogs';
 import { isApp, revealInFinder } from '../platform';
-import { noteProjectDeleted, useSync } from '../sync/sync';
-
-/** 사이드바 아래: 로그인·동기화 상태 */
-function SyncBadge({ onClick }: { onClick: () => void }) {
-  const { status, error, email } = useSync();
-  if (!email) return (
-    <button className="sync-badge off" onClick={onClick} title="Google로 로그인하면 다른 기기와 카드가 맞춰집니다">
-      로그인
-    </button>
-  );
-  const label = { off: '', idle: '동기화됨', syncing: '맞추는 중', error: '오프라인' }[status];
-  return (
-    <button className={`sync-badge ${status}`} onClick={onClick} title={error ?? email}>
-      <i />
-      {label}
-    </button>
-  );
-}
+import { noteProjectDeleted } from '../sync/sync';
+import AccountButton from './Account';
+import Select from './Select';
 
 interface Props {
   onNewProject: () => void;
@@ -205,11 +190,19 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
           <div className="sb-search">
             <Icon name="search" size={14} />
             <input placeholder="검색" value={q} onChange={(e) => setQ(e.target.value)} />
-            <select className="bare small" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} title="정렬">
-              <option value="index">색인순</option>
-              <option value="recent">최근</option>
-              <option value="title">제목순</option>
-            </select>
+            <Select
+              variant="bare"
+              className="small"
+              align="right"
+              title="정렬"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: 'index', label: '색인순' },
+                { value: 'recent', label: '최근 고친 순' },
+                { value: 'title', label: '제목순' },
+              ]}
+            />
           </div>
 
           <nav className="sb-index">
@@ -225,7 +218,9 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
                   ids.map((id) => {
                     const c = bundle.cards[id];
                     const n = tabsOfCard(bundle, id).length;
-                    const label = c.title || plainText(c.body).split('\n')[0].slice(0, 40);
+                    // 제목이 비었으면 본문 첫 줄 → 그것도 없으면 첫 속성 값(예: 이름)을 흐리게 보여 준다
+                    const firstField = Object.values(c.fields).find((v) => v.trim()) ?? '';
+                    const label = c.title.trim() || plainText(c.body).trim().split('\n')[0].slice(0, 40) || firstField.slice(0, 40);
                     return (
                       <div
                         key={id}
@@ -239,7 +234,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
                         title="클릭: 카드로 이동 · 캔버스로 끌어다 놓기: 이 탭에도 배치"
                       >
                         <span className="sb-idx">{c.index}</span>
-                        <span className={`sb-title ${c.title ? '' : 'dim'}`}>{label}</span>
+                        <span className={`sb-title ${c.title.trim() ? '' : 'dim'}`}>{label}</span>
                         {n === 0 && <span className="sb-badge" title="어느 탭에도 놓이지 않음">·</span>}
                         {n > 1 && <span className="sb-badge" title={`${n}개 탭에 있음`}>{n}</span>}
                       </div>
@@ -302,7 +297,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
           </>
         )}
         <span className="grow" />
-        <SyncBadge onClick={onSettings} />
+        <AccountButton compact placement="up" />
         <button className="icon-btn" onClick={onSettings} title="설정">
           <Icon name="settings" />
         </button>

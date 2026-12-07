@@ -11,12 +11,14 @@ import {
 
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error';
 
-export const useSync = create<{ status: SyncStatus; last: number | null; error: string | null; email: string | null; name: string | null }>(() => ({
+export const useSync = create<{ status: SyncStatus; last: number | null; error: string | null; email: string | null; name: string | null; photo: string | null; signingIn: boolean }>(() => ({
   status: 'off',
   last: null,
   error: null,
   email: null,
   name: null,
+  photo: null,
+  signingIn: false,
 }));
 
 const PENDING_DELETE_KEY = 'cardboard.sync.pendingDeletes';
@@ -180,7 +182,7 @@ export function startAutoSync() {
   onUser((u) => {
     unwatch?.();
     unwatch = null;
-    useSync.setState({ email: u?.email ?? null, name: u?.displayName ?? null, status: u ? 'idle' : 'off' });
+    useSync.setState({ email: u?.email ?? null, name: u?.displayName ?? null, photo: u?.photoURL ?? null, status: u ? 'idle' : 'off' });
     if (!u) return;
     syncNow();
     // 다른 기기에서 바뀌면 바로 받아 오기
@@ -201,4 +203,18 @@ export function startAutoSync() {
       if (sameProject && currentUser() && useSync.getState().status !== 'syncing') scheduleSync(3000);
     }
   });
+}
+
+/** 로그인 버튼: 바로 Google 로그인을 띄운다(설정 화면을 거치지 않음) */
+export async function startSignIn(): Promise<string | null> {
+  const { signIn } = await import('./cloud');
+  useSync.setState({ signingIn: true });
+  try {
+    await signIn();
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  } finally {
+    useSync.setState({ signingIn: false });
+  }
 }

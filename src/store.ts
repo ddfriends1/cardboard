@@ -84,6 +84,11 @@ interface State {
   /** 동기화로 합쳐진 내용을 지금 열린 프로젝트에 반영 */
   replaceBundle(b: ProjectBundle): void;
   refreshProjects(): Promise<void>;
+  /** 되돌리기 / 다시 하기 (성공하면 true) */
+  undo(): boolean;
+  redo(): boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   setSettings(p: Partial<Settings>): void;
   setView(v: View): void;
   setTool(t: Tool): void;
@@ -177,7 +182,32 @@ export const useApp = create<State>((set, get) => {
     const next = structuredClone(b);
     fn(next);
     next.project.updatedAt = now();
-    set({ bundle: next });
+    // 되돌리기 기록: 짧은 시간에 이어진 변경(글자 입력 등)은 한 번으로 묶는다
+    const t = Date.now();
+    if (t - lastPush > 700) {
+      past.push(b);
+      if (past.length > 100) past.shift();
+    }
+    lastPush = t;
+    future = [];
+    set({ bundle: next, canUndo: true, canRedo: false });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const cur = get().bundle;
+      if (cur) get().storage.save(cur).then(refreshList);
+    }, 400);
+  };
+
+  /** 되돌리기(⌘Z)·다시 하기(⇧⌘Z) 기록 — 지금 열린 프로젝트에 대해서만 */
+  let past: ProjectBundle[] = [];
+  let future: ProjectBundle[] = [];
+  let lastPush = 0;
+  const resetHistory = () => {
+    past = [];
+    future = [];
+    lastPush = 0;
+  };
+  const scheduleSave = () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       const cur = get().bundle;
@@ -195,6 +225,7 @@ export const useApp = create<State>((set, get) => {
 
   const openBundle = (b: ProjectBundle) => {
     migrate(b);
+    resetHistory();
     set({
       home: false,
       bundle: b, activeTabId: b.project.tabs[0]?.id ?? null, selectedId: null, selectedEdgeId: null,
@@ -230,6 +261,8 @@ export const useApp = create<State>((set, get) => {
     library: loadLibrary(),
     projects: [],
     home: true,
+    canUndo: false,
+    canRedo: false,
     bundle: null,
     activeTabId: null,
     selectedId: null,
@@ -274,9 +307,12 @@ export const useApp = create<State>((set, get) => {
     dataRoot: () => (isApp() ? appRoot() : Promise.resolve('')),
     replaceBundle(b) {
       migrate(b);
+      resetHistory();
       const s = get();
       const tabOk = b.project.tabs.some((t) => t.id === s.activeTabId);
       set({
+        canUndo: false,
+        canRedo: false,
         bundle: b,
         activeTabId: tabOk ? s.activeTabId : (b.project.tabs[0]?.id ?? null),
         selectedId: s.selectedId && b.cards[s.selectedId] ? s.selectedId : null,
@@ -285,6 +321,28 @@ export const useApp = create<State>((set, get) => {
       });
     },
     refreshProjects: () => refreshList(),
+    undo() {
+      const cur = get().bundle;
+      const prev = past.pop();
+      if (!cur || !prev) return false;
+      future.push(cur);
+      lastPush = 0;
+      const b = { ...prev, project: { ...prev.project, updatedAt: now() } };
+      set({ bundle: b, canUndo: past.length > 0, canRedo: true, selectedId: get().selectedId && b.cards[get().selectedId!] ? get().selectedId : null, editingId: null });
+      scheduleSave();
+      return true;
+    },
+    redo() {
+      const cur = get().bundle;
+      const nxt = future.pop();
+      if (!cur || !nxt) return false;
+      past.push(cur);
+      lastPush = 0;
+      const b = { ...nxt, project: { ...nxt.project, updatedAt: now() } };
+      set({ bundle: b, canUndo: true, canRedo: future.length > 0, selectedId: get().selectedId && b.cards[get().selectedId!] ? get().selectedId : null, editingId: null });
+      scheduleSave();
+      return true;
+    },
     setView: (view) => set({ view, selectedEdgeId: null }),
     setTool: (tool) => set({ tool }),
     showToast(msg) {

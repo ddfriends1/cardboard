@@ -10,6 +10,7 @@ import type { TrashItem } from '../storage/storage';
 import { isApp } from '../platform';
 import { importFromFolder, canUseFolders } from '../storage/storage';
 import Icon, { type IconName } from './Icon';
+import AccountButton from './Account';
 
 const TYPE_ICON: Record<ProjectType, IconName> = { scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask' };
 const TYPE_LINE: Record<ProjectType, string> = {
@@ -48,7 +49,7 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
   const projects = useApp((s) => s.projects);
   const bundle = useApp((s) => s.bundle);
   const app = useApp.getState();
-  const { email, name, status } = useSync();
+  const { email } = useSync();
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState<string | null>(null);
   const [trash, setTrash] = useState<TrashItem[]>([]);
@@ -76,16 +77,7 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
             <b>{bundle.project.name}</b>
           </button>
         )}
-        <button className={`home-account ${email ? 'on' : ''}`} onClick={onSettings} title={email ? `${email} · ${status === 'idle' ? '동기화됨' : status === 'syncing' ? '맞추는 중' : ''}` : 'Google로 로그인하면 모든 기기에서 이어서 쓸 수 있어요'}>
-          {email ? (
-            <>
-              <span className="home-avatar">{(name || email).slice(0, 1).toUpperCase()}</span>
-              <span>{name || email}</span>
-            </>
-          ) : (
-            '로그인'
-          )}
-        </button>
+        <AccountButton />
         <button className="icon-btn" onClick={onSettings} title="설정">
           <Icon name="settings" />
         </button>

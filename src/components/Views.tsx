@@ -8,6 +8,7 @@ import { getTheme } from '../data/themes';
 import ThemeBackground from './ThemeBackground';
 import { AI_CATEGORY_ID } from '../data/projectTypes';
 import type { Card, ProjectBundle } from '../types';
+import Select from './Select';
 
 const colorOf = (b: ProjectBundle, c: Card) => c.color ?? categoryOf(b, c).color;
 const labelOf = (c: Card) => c.title || plainText(c.body).split('\n')[0].slice(0, 24);
@@ -191,8 +192,9 @@ export function GraphView() {
     >
       <ViewBg x={view.x} y={view.y} zoom={view.k} />
       <div className="view-bar floating">
-        <label className="check">
-          <input type="checkbox" checked={hideAi} onChange={(e) => setHideAi(e.target.checked)} /> Claude 답변 숨기기
+        <label className="switch-row inline">
+          <input type="checkbox" className="switch" checked={hideAi} onChange={(e) => setHideAi(e.target.checked)} />
+          <span>Claude 답변 숨기기</span>
         </label>
         <span className="hint">끌어서 이동 · ⌘+스크롤로 확대 · 점을 끌어 옮기기</span>
       </div>
@@ -270,9 +272,7 @@ export function TimelineView() {
   return (
     <div className="timeline">
       <div className="view-bar floating">
-        <select className="bare" value={catId} onChange={(e) => setCatId(e.target.value)}>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <Select variant="bare" value={catId} onChange={setCatId} options={cats.map((c) => ({ value: c.id, label: c.name, color: c.color }))} />
         <span className="hint">'언제'·'날짜'·'연도' 속성 순서, 없으면 만든 순서</span>
       </div>
       <div className="tl-track">
@@ -304,10 +304,7 @@ export function BoardView() {
   return (
     <div className="board">
       <div className="view-bar floating">
-        <select className="bare" value={catId} onChange={(e) => setCatId(e.target.value)}>
-          <option value="all">모든 카드</option>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <Select variant="bare" value={catId} onChange={setCatId} options={[{ value: 'all', label: '모든 카드' }, ...cats.map((c) => ({ value: c.id, label: c.name, color: c.color }))]} />
         <span className="hint">카드를 다른 열로 끌면 그 탭으로 옮겨집니다</span>
       </div>
       <div className="board-cols">

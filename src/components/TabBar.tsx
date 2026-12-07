@@ -12,6 +12,8 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
   const view = useApp((s) => s.view);
   const themeId = useApp((s) => s.settings.themeId);
   const app = useApp.getState();
+  const canUndo = useApp((s) => s.canUndo);
+  const canRedo = useApp((s) => s.canRedo);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -82,6 +84,14 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
         )}
       </div>
       <div className="topbar-right">
+        <div className="undo-group">
+          <button className="icon-btn" disabled={!canUndo} onClick={() => app.undo()} title="되돌리기 (⌘Z)">
+            <Icon name="undo" />
+          </button>
+          <button className="icon-btn" disabled={!canRedo} onClick={() => app.redo()} title="다시 하기 (⇧⌘Z)">
+            <Icon name="redo" />
+          </button>
+        </div>
         {bundle && (
           <div className="seg">
             {views.map((v) => (
