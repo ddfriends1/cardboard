@@ -463,6 +463,8 @@ html[data-dark='true'] .edge-halo { stroke: rgba(255,255,255,0.18); }
   box-shadow: 0 30px 80px rgba(0,0,0,0.25); display: flex; flex-direction: column; gap: 12px; animation: pop 0.16s ease-out;
 }
 .modal.wide { width: min(600px, 94vw); }
+/* 대화상자 안의 칸들은 줄어들지 않는다 — 창이 작으면 대화상자가 스크롤된다(줄어들면 칸이 겹쳐 눌리지 않음) */
+.modal > *, .settings-scroll > *, .set-group > * { flex-shrink: 0; }
 .modal.small { width: min(380px, 92vw); gap: 10px; padding: 18px 20px; }
 .dialog-title { font-size: 15px !important; line-height: 1.4; }
 .dialog-msg { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
@@ -869,3 +871,6 @@ input:focus-visible, textarea:focus-visible, .select:focus-visible { outline: no
 .import-card-body { font-size: 12px; line-height: 1.45; opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .import-note { padding: 8px 11px; border-radius: 8px; background: color-mix(in srgb, #C9962B 12%, transparent); color: var(--text); }
 .drop-zone.compact { padding: 14px 12px; gap: 4px; }
+/* 대화상자 맨 아래 버튼 줄은 스크롤해도 항상 보이게 */
+.modal > .row.end:last-child { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 12px 22px 18px; background: var(--panel); border-top: 1px solid transparent; z-index: 2; }
+.modal.small > .row.end:last-child { margin: 0 -20px -18px; padding: 10px 20px 16px; bottom: -18px; }

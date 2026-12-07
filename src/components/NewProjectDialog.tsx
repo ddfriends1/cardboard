@@ -1,5 +1,5 @@
 // 새 프로젝트: 이름 + 종류. 종류에 맞는 카테고리·탭이 미리 만들어지고, 보관함 카테고리도 골라 넣을 수 있다.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import type { ProjectType } from '../types';
@@ -20,6 +20,11 @@ export default function NewProjectDialog({ onClose, initialType = 'scenario' }: 
   const [text, setText] = useState('');
   const [over, setOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const srcBox = useRef<HTMLDivElement>(null);
+  // 자료 종류를 고르면 그 입력칸이 보이게 스크롤
+  useEffect(() => {
+    if (src !== 'none') setTimeout(() => srcBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 0);
+  }, [src]);
   const info = PROJECT_TYPES[type];
   const hasSource = (src === 'file' && !!file) || (src === 'link' && /^https?:\/\/\S+/.test(url.trim())) || (src === 'paste' && text.trim().length > 20);
   // 자료가 있으면 이름을 비워도 된다: 파일 이름·링크 주소로 정한다
@@ -101,6 +106,7 @@ export default function NewProjectDialog({ onClose, initialType = 'scenario' }: 
         )}
         {src === 'link' && <input placeholder="https://… (유튜브 영상, 웹 글)" value={url} onChange={(e) => setUrl(e.target.value)} />}
         {src === 'paste' && <textarea className="textarea" rows={4} placeholder="Claude 대화, 메모, 기사 등" value={text} onChange={(e) => setText(e.target.value)} />}
+        <div ref={srcBox} />
         {src !== 'none' && <div className="hint">만들면 Claude가 자료를 이 프로젝트의 카드로 정리하고, 고른 카드를 첫 탭에 놓습니다.</div>}
         {library.length > 0 && (
           <>
