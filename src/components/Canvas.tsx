@@ -338,12 +338,16 @@ export default function Canvas() {
     setNodes((ns) => ns.map((n) => (n.type === 'card' && (n.id === selectedId) !== !!n.selected ? { ...n, selected: n.id === selectedId } : n)));
   }, [selectedId]);
 
+  const placed = useMemo(() => new Set(canvas.placements.map((p) => p.cardId)), [canvas.placements]);
   const edges: ThemedEdgeType[] = useMemo(
     () =>
-      canvas.edges.map((e) => ({
-        id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId, data: { kind: e.kind, look: e.look, ends: e.ends, bend: e.bend },
-      })),
-    [canvas.edges, selectedEdgeId],
+      // 캔버스에서 치운 카드에 걸린 선은 숨겨 둔다(지우지 않음 — 카드를 다시 놓으면 그대로 보임)
+      canvas.edges
+        .filter((e) => placed.has(e.source) && placed.has(e.target))
+        .map((e) => ({
+          id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId, data: { kind: e.kind, look: e.look, ends: e.ends, bend: e.bend },
+        })),
+    [canvas.edges, selectedEdgeId, placed],
   );
 
   useEffect(() => {
@@ -374,15 +378,20 @@ export default function Canvas() {
     const down = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || isTyping()) return;
       e.preventDefault();
-      if (!e.repeat) setSpaceHeld(true);
-      // 맥 앱: 키 자동 반복마다 맥이 커서를 숨겨 깜빡이므로 숨기지 말라고 알린다
-      if (isApp()) invoke('keep_cursor_visible').catch(() => {});
+      if (e.repeat) return;
+      setSpaceHeld(true);
+      // 맥 앱: 누르고 있는 동안 생기는 자동 반복 입력을 앱이 미리 걸러 커서가 깜빡이지 않게 한다
+      if (isApp()) invoke('set_space_pan', { on: true }).catch(() => {});
+    };
+    const stop = () => {
+      setSpaceHeld(false);
+      if (isApp()) invoke('set_space_pan', { on: false }).catch(() => {});
     };
     const up = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;
-      setSpaceHeld(false);
+      stop();
     };
-    const blur = () => setSpaceHeld(false);
+    const blur = () => stop();
     window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
     window.addEventListener('blur', blur);
@@ -588,6 +597,8 @@ export default function Canvas() {
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onConnectEnd={onConnectEnd}
+        // ⌫로 카드를 치울 때 그 카드에 걸린 선까지 지우지 않는다(직접 고른 선만 지움)
+        onBeforeDelete={async ({ nodes: ns, edges: es }) => ({ nodes: ns, edges: es.filter((e) => e.selected) })}
         onNodeContextMenu={(e, n) => n.type === 'card' && openCtx(e, 'card', n.id)}
         onSelectionContextMenu={(e, ns) => openCtx(e, 'card', undefined, ns.filter((n) => n.type === 'card').map((n) => n.id))}
         onPaneContextMenu={(e) => openCtx(e, 'pane')}

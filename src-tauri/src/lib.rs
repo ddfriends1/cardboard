@@ -339,51 +339,109 @@ async fn http_post_form(url: String, body: String) -> Result<String, String> {
 }
 
 // ---------------- 스페이스바 화면 이동 중 커서 깜빡임 막기 (맥) ----------------
-// 맥은 키를 누르면 "타자 치는 중"으로 보고 마우스 커서를 숨겼다가 마우스가 움직이면 다시 보여 준다.
-// 스페이스바를 꾹 누른 채 끌면 자동 반복 입력마다 이 일이 생겨 커서가 깜빡인다.
-// 그래서 스페이스바 입력이 올 때마다 "커서 숨기지 마"([NSCursor setHiddenUntilMouseMoves:NO])를 보낸다.
-// 추가 라이브러리 없이 맥에 기본으로 있는 Objective-C 런타임 함수를 직접 부른다.
+// 맥은 키 입력이 들어올 때마다 "타자 치는 중"으로 보고 마우스 커서를 숨긴다(마우스를 움직이면 다시 보임).
+// 스페이스바를 꾹 누르고 끌면 초당 수십 번 오는 "자동 반복" 입력마다 커서가 숨었다 나타나 깜빡인다.
+// 그래서 캔버스에서 스페이스로 화면을 옮기는 동안에는 자동 반복 입력을 앱 맨 앞에서 버린다
+// (첫 입력과 떼는 입력은 그대로 전달되므로 동작은 같다). 웹 브라우저(크롬)가 하는 것과 같은 결과.
+// 추가 라이브러리 없이 맥 기본 Objective-C 런타임을 직접 부른다.
 #[cfg(target_os = "macos")]
-mod cursor {
+mod spacepan {
   use std::ffi::{c_char, c_void};
+  use std::sync::atomic::{AtomicBool, Ordering};
+
+  pub static ACTIVE: AtomicBool = AtomicBool::new(false);
+
   #[link(name = "objc")]
   unsafe extern "C" {
     fn objc_getClass(name: *const c_char) -> *mut c_void;
     fn sel_registerName(name: *const c_char) -> *mut c_void;
     fn objc_msgSend();
   }
-  pub fn keep_visible() {
+  unsafe extern "C" {
+    static _NSConcreteGlobalBlock: c_void;
+  }
+
+  #[repr(C)]
+  struct Descriptor {
+    reserved: usize,
+    size: usize,
+  }
+  #[repr(C)]
+  struct Block {
+    isa: *const c_void,
+    flags: i32,
+    reserved: i32,
+    invoke: unsafe extern "C" fn(*const Block, *mut c_void) -> *mut c_void,
+    descriptor: *const Descriptor,
+  }
+  unsafe impl Sync for Block {}
+  static DESCRIPTOR: Descriptor = Descriptor { reserved: 0, size: std::mem::size_of::<Block>() };
+
+  unsafe fn sel(name: &std::ffi::CStr) -> *mut c_void {
+    unsafe { sel_registerName(name.as_ptr()) }
+  }
+
+  /// 키 입력마다 불린다: 스페이스 이동 중이고, 스페이스(키 코드 49)의 자동 반복이면 버린다
+  unsafe extern "C" fn handler(_b: *const Block, event: *mut c_void) -> *mut c_void {
+    if event.is_null() || !ACTIVE.load(Ordering::Relaxed) {
+      return event;
+    }
     unsafe {
-      let cls = objc_getClass(c"NSCursor".as_ptr());
-      let sel = sel_registerName(c"setHiddenUntilMouseMoves:".as_ptr());
-      if cls.is_null() || sel.is_null() {
+      let key_code: unsafe extern "C" fn(*mut c_void, *mut c_void) -> u16 = std::mem::transmute(objc_msgSend as *const ());
+      let is_repeat: unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool = std::mem::transmute(objc_msgSend as *const ());
+      if key_code(event, sel(c"keyCode")) == 49 && is_repeat(event, sel(c"isARepeat")) {
+        return std::ptr::null_mut();
+      }
+    }
+    event
+  }
+
+  /// 앱 시작 때 한 번(메인 스레드): 키 입력 감시 등록
+  pub fn install() {
+    unsafe {
+      let block: &'static Block = Box::leak(Box::new(Block {
+        isa: &_NSConcreteGlobalBlock as *const c_void,
+        flags: 1 << 28, // 전역 블록
+        reserved: 0,
+        invoke: handler,
+        descriptor: &DESCRIPTOR,
+      }));
+      let cls = objc_getClass(c"NSEvent".as_ptr());
+      if cls.is_null() {
         return;
       }
-      let send: unsafe extern "C" fn(*mut c_void, *mut c_void, bool) = std::mem::transmute(objc_msgSend as *const ());
-      send(cls, sel, false);
+      let add: unsafe extern "C" fn(*mut c_void, *mut c_void, u64, *const Block) -> *mut c_void = std::mem::transmute(objc_msgSend as *const ());
+      let monitor = add(cls, sel(c"addLocalMonitorForEventsMatchingMask:handler:"), 1 << 10, block);
+      // 감시 객체는 앱이 끝날 때까지 쓰므로 붙잡아 둔다
+      let retain: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void = std::mem::transmute(objc_msgSend as *const ());
+      if !monitor.is_null() {
+        retain(monitor, sel(c"retain"));
+      }
     }
   }
 }
 
+/// 캔버스가 스페이스로 화면 이동을 시작/끝낼 때 알려 준다
 #[tauri::command]
-fn keep_cursor_visible(app: tauri::AppHandle) {
+fn set_space_pan(on: bool) {
   #[cfg(target_os = "macos")]
-  {
-    let _ = app.run_on_main_thread(cursor::keep_visible);
-    // 웹 화면이 키 입력을 다 처리한 뒤에 다시 숨길 수도 있어서 한 번 더
-    let a2 = app.clone();
-    std::thread::spawn(move || {
-      std::thread::sleep(std::time::Duration::from_millis(16));
-      let _ = a2.run_on_main_thread(cursor::keep_visible);
-    });
-  }
+  spacepan::ACTIVE.store(on, std::sync::atomic::Ordering::Relaxed);
   #[cfg(not(target_os = "macos"))]
-  let _ = app;
+  let _ = on;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .setup(|app| {
+      #[cfg(target_os = "macos")]
+      {
+        let _ = app.handle().run_on_main_thread(spacepan::install);
+      }
+      #[cfg(not(target_os = "macos"))]
+      let _ = app;
+      Ok(())
+    })
     .invoke_handler(tauri::generate_handler![
       claude_cli,
       default_data_dir,
@@ -402,7 +460,7 @@ pub fn run() {
       open_external,
       oauth_wait,
       http_post_form,
-      keep_cursor_visible
+      set_space_pan
     ])
     .run(tauri::generate_context!())
     .expect("앱을 시작하지 못했습니다");

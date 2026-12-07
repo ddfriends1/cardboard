@@ -487,7 +487,7 @@ export const useApp = create<State>((set, get) => {
       mutate((b) => {
         const cv = b.canvases[tabId];
         cv.placements = cv.placements.filter((p) => p.cardId !== cardId);
-        cv.edges = cv.edges.filter((e) => e.source !== cardId && e.target !== cardId);
+        // 선은 지우지 않는다: 카드는 그대로 있고 연결(참조)도 유지되며, 다시 캔버스에 놓으면 선이 되살아난다
       });
     },
     placeCard(cardId, tabId, x, y) {
