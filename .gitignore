@@ -12,3 +12,7 @@ src-tauri/icons
 # 이 컴퓨터에만 두는 비밀 값(Google 데스크톱 클라이언트 보안 비밀 등)
 .env.local
 .env.*.local
+
+# Firebase CLI 임시 파일
+.firebase/
+firebase-debug.log

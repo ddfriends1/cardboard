@@ -158,12 +158,6 @@ export interface Settings {
   edgeDefaults: Record<EdgeKind, EdgeLook>;
   /** 맥 앱: 프로젝트 폴더를 두는 곳(비우면 ~/Documents/Cardboard) */
   dataDir?: string;
-  /** Google 드라이브 동기화용 OAuth 클라이언트 ID */
-  googleClientId?: string;
-  /** 맥 앱(데스크톱 클라이언트)의 클라이언트 보안 비밀 */
-  googleClientSecret?: string;
-  /** Google 드라이브 동기화 켜기 */
-  syncEnabled?: boolean;
 }
 
 /** 시스템(이 기기)에 저장해 두고 여러 프로젝트에서 다시 쓰는 카테고리 */

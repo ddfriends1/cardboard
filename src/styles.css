@@ -622,3 +622,11 @@ html[data-dark='true'] .toast { background: #F2F2F3; color: #18181B; }
 .edge-grip.set { background: var(--accent); }
 .edge-grip:active { cursor: grabbing; }
 @media (pointer: coarse) { .edge-grip { width: 18px; height: 18px; } }
+
+/* 계정 */
+.account { display: flex; flex-direction: column; gap: 8px; }
+.account-row { display: flex; align-items: center; gap: 8px; }
+.account-who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.account-who b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.google { align-self: flex-start; height: 38px; padding: 0 16px; gap: 10px; background: var(--panel); border: 1px solid var(--border); font-weight: 600; }
+.sync-badge.off { border: 1px solid var(--border); }

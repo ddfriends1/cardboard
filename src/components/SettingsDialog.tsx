@@ -94,7 +94,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         <h3 className="modal-sub">저장 위치</h3>
         <StorageSettings />
 
-        <h3 className="modal-sub">기기 간 동기화 (Google 드라이브)</h3>
+        <h3 className="modal-sub">계정 · 기기 간 동기화</h3>
         <SyncSettingsSection />
 
         <h3 className="modal-sub">글꼴</h3>

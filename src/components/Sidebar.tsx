@@ -11,14 +11,17 @@ import { askConfirm, askText } from './Dialogs';
 import { isApp, revealInFinder } from '../platform';
 import { noteProjectDeleted, useSync } from '../sync/sync';
 
-/** 사이드바 아래: 동기화 상태(켜 둔 경우만) */
+/** 사이드바 아래: 로그인·동기화 상태 */
 function SyncBadge({ onClick }: { onClick: () => void }) {
-  const on = useApp((s) => s.settings.syncEnabled);
-  const { status, error } = useSync();
-  if (!on) return null;
-  const label = { off: '', idle: '동기화됨', syncing: '동기화 중', error: '동기화 오류', needAuth: '로그인 필요' }[status];
+  const { status, error, email } = useSync();
+  if (!email) return (
+    <button className="sync-badge off" onClick={onClick} title="Google로 로그인하면 다른 기기와 카드가 맞춰집니다">
+      로그인
+    </button>
+  );
+  const label = { off: '', idle: '동기화됨', syncing: '맞추는 중', error: '오프라인' }[status];
   return (
-    <button className={`sync-badge ${status}`} onClick={onClick} title={error ?? 'Google 드라이브 동기화'}>
+    <button className={`sync-badge ${status}`} onClick={onClick} title={error ?? email}>
       <i />
       {label}
     </button>
