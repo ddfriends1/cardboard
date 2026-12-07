@@ -27,6 +27,7 @@ import ThemedEdge, { type ThemedEdgeType } from './ThemedEdge';
 import Icon from './Icon';
 import { askClaude } from '../claude/claude';
 import { askConfirm } from './Dialogs';
+import { isApp, invoke } from '../platform';
 import { PASTELS } from '../lib/color';
 
 type GroupNodeType = Node<{ groupId: string; title: string; color: string }, 'group'>;
@@ -354,6 +355,8 @@ export default function Canvas() {
       if (e.code !== 'Space' || isTyping()) return;
       e.preventDefault();
       if (!e.repeat) setSpaceHeld(true);
+      // 맥 앱: 키 자동 반복마다 맥이 커서를 숨겨 깜빡이므로 숨기지 말라고 알린다
+      if (isApp()) invoke('keep_cursor_visible').catch(() => {});
     };
     const up = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;

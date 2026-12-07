@@ -338,6 +338,49 @@ async fn http_post_form(url: String, body: String) -> Result<String, String> {
   .map_err(|e| e.to_string())?
 }
 
+// ---------------- 스페이스바 화면 이동 중 커서 깜빡임 막기 (맥) ----------------
+// 맥은 키를 누르면 "타자 치는 중"으로 보고 마우스 커서를 숨겼다가 마우스가 움직이면 다시 보여 준다.
+// 스페이스바를 꾹 누른 채 끌면 자동 반복 입력마다 이 일이 생겨 커서가 깜빡인다.
+// 그래서 스페이스바 입력이 올 때마다 "커서 숨기지 마"([NSCursor setHiddenUntilMouseMoves:NO])를 보낸다.
+// 추가 라이브러리 없이 맥에 기본으로 있는 Objective-C 런타임 함수를 직접 부른다.
+#[cfg(target_os = "macos")]
+mod cursor {
+  use std::ffi::{c_char, c_void};
+  #[link(name = "objc")]
+  unsafe extern "C" {
+    fn objc_getClass(name: *const c_char) -> *mut c_void;
+    fn sel_registerName(name: *const c_char) -> *mut c_void;
+    fn objc_msgSend();
+  }
+  pub fn keep_visible() {
+    unsafe {
+      let cls = objc_getClass(c"NSCursor".as_ptr());
+      let sel = sel_registerName(c"setHiddenUntilMouseMoves:".as_ptr());
+      if cls.is_null() || sel.is_null() {
+        return;
+      }
+      let send: unsafe extern "C" fn(*mut c_void, *mut c_void, bool) = std::mem::transmute(objc_msgSend as *const ());
+      send(cls, sel, false);
+    }
+  }
+}
+
+#[tauri::command]
+fn keep_cursor_visible(app: tauri::AppHandle) {
+  #[cfg(target_os = "macos")]
+  {
+    let _ = app.run_on_main_thread(cursor::keep_visible);
+    // 웹 화면이 키 입력을 다 처리한 뒤에 다시 숨길 수도 있어서 한 번 더
+    let a2 = app.clone();
+    std::thread::spawn(move || {
+      std::thread::sleep(std::time::Duration::from_millis(16));
+      let _ = a2.run_on_main_thread(cursor::keep_visible);
+    });
+  }
+  #[cfg(not(target_os = "macos"))]
+  let _ = app;
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -358,7 +401,8 @@ pub fn run() {
       pick_save_path,
       open_external,
       oauth_wait,
-      http_post_form
+      http_post_form,
+      keep_cursor_visible
     ])
     .run(tauri::generate_context!())
     .expect("앱을 시작하지 못했습니다");
