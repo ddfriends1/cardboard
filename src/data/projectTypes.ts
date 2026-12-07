@@ -75,6 +75,27 @@ export const PROJECT_TYPES: Record<ProjectType, ProjectTypeInfo> = {
     tabs: ['주제 1', '주제 2'],
     role: '연구자를 돕는 꼼꼼한 연구 조교',
   },
+  brainstorm: {
+    label: '브레인스토밍',
+    emoji: '💡',
+    categories: [
+      NOTE,
+      { name: '아이디어', prefix: 'ID', color: '#F6E3A6', icon: '✦', fields: ['장점', '단점', '다음 단계'] },
+      { name: '키워드', prefix: 'KW', color: '#CDE8E1', icon: '#', fields: [] },
+      { name: '질문', prefix: 'QS', color: '#F5D3CF', icon: '?', fields: ['답'] },
+      { name: '할 일', prefix: 'TD', color: '#D2E2F5', icon: '☐', fields: ['담당', '기한', '상태'] },
+      { name: '결정', prefix: 'DC', color: '#DCEBC9', icon: '✔', fields: ['이유', '날짜'] },
+    ],
+    tabs: ['펼치기', '추리기'],
+    role: '아이디어를 넓히고 서로 엮어 주며, 좋은 것을 골라내도록 돕는 브레인스토밍 파트너',
+  },
+  free: {
+    label: '자유 캔버스',
+    emoji: '◻',
+    categories: [NOTE],
+    tabs: ['캔버스'],
+    role: '사용자의 생각을 정리하고 넓혀 주는 조수',
+  },
 };
 
 /** 기본 카테고리의 기본 속성 (접두어 → 속성 목록). 예전에 만든 프로젝트에 빠진 속성을 채울 때 쓴다. */

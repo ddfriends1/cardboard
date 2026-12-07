@@ -40,7 +40,7 @@ export interface Theme {
 export const THEMES: Theme[] = [
   {
     id: 'paper',
-    name: '종이',
+    name: '라이트',
     dark: false,
     bg: { base: '#F5F2EB', layers: [{ image: 'radial-gradient(circle, rgba(70,60,45,0.16) 1px, transparent 1.3px)', size: 22 }] },
     ui: {
@@ -52,7 +52,7 @@ export const THEMES: Theme[] = [
   },
   {
     id: 'studio',
-    name: '작업실',
+    name: '다크',
     dark: true,
     bg: { base: '#16171A', layers: [{ image: 'radial-gradient(circle, rgba(255,255,255,0.07) 1px, transparent 1.3px)', size: 22 }] },
     ui: {

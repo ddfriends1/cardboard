@@ -4,6 +4,7 @@ import { useApp } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import type { ProjectType } from '../types';
 import Icon from './Icon';
+import { TYPE_ICON } from './Home';
 
 export default function NewProjectDialog({ onClose, initialType = 'scenario' }: { onClose: () => void; initialType?: ProjectType }) {
   const createProject = useApp((s) => s.createProject);
@@ -30,7 +31,7 @@ export default function NewProjectDialog({ onClose, initialType = 'scenario' }: 
         <div className="choice-grid four">
           {(Object.keys(PROJECT_TYPES) as ProjectType[]).map((t) => (
             <button key={t} className={`choice type-choice ${t === type ? 'on' : ''}`} onClick={() => setType(t)}>
-              <Icon name={({ scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask' } as const)[t]} size={17} />
+              <Icon name={TYPE_ICON[t]} size={17} />
               <b>{PROJECT_TYPES[t].label}</b>
             </button>
           ))}

@@ -1,6 +1,6 @@
 // 앱 전체에서 쓰는 데이터 모양. 저장 파일(.md / .json) 구조와 1:1로 맞춘다.
 
-export type ProjectType = 'scenario' | 'novel' | 'study' | 'research';
+export type ProjectType = 'scenario' | 'novel' | 'study' | 'research' | 'brainstorm' | 'free';
 
 export interface Category {
   id: string;

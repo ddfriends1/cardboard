@@ -12,12 +12,14 @@ import { importFromFolder, canUseFolders } from '../storage/storage';
 import Icon, { type IconName } from './Icon';
 import AccountButton from './Account';
 
-const TYPE_ICON: Record<ProjectType, IconName> = { scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask' };
+export const TYPE_ICON: Record<ProjectType, IconName> = { scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask', brainstorm: 'bulb', free: 'blank' };
 const TYPE_LINE: Record<ProjectType, string> = {
   scenario: '씬 · 캐릭터 · 사건 · 플롯',
   novel: '장면 · 캐릭터 · 세계관',
   study: '개념 · 정의 · 문제 · 복습',
   research: '가설 · 자료 · 실험 · 결론',
+  brainstorm: '아이디어 · 키워드 · 할 일 · 결정',
+  free: '종류 없이 메모부터',
 };
 
 function ago(iso: string): string {

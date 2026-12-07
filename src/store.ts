@@ -163,7 +163,7 @@ function migrate(b: ProjectBundle) {
   for (const c of b.project.categories) {
     if (c.name === '줄글') c.name = '메모';
     // 기본 카테고리에 새로 생긴 기본 속성(예: 캐릭터의 '이름')을 예전 프로젝트에도 채운다
-    const defaults = c.builtin ? DEFAULT_FIELDS[c.prefix] : undefined;
+    const defaults = c.builtin ? (PROJECT_TYPES[b.project.type]?.categories.find((x) => x.prefix === c.prefix)?.fields ?? DEFAULT_FIELDS[c.prefix]) : undefined;
     if (defaults && defaults.some((f) => !c.fields.includes(f))) c.fields = [...defaults, ...c.fields.filter((f) => !defaults.includes(f))];
   }
   // 카드에도 카테고리 속성 칸이 빠짐없이 있도록
