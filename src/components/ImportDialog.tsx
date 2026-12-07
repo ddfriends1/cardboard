@@ -12,9 +12,19 @@ import Select from './Select';
 
 type Tab = 'file' | 'link' | 'paste';
 
+/** 불러오기 창을 열 때 미리 채워 둘 값 (auto = 열자마자 바로 정리 시작) */
+export interface ImportInit {
+  file?: File;
+  url?: string;
+  text?: string;
+  textName?: string;
+  auto?: boolean;
+}
+
 /** 어디서든 불러오기 창 열기(파일을 끌어다 놓았으면 그 파일과 함께) */
-export function openImport(file?: File) {
-  window.dispatchEvent(new CustomEvent('cardboard:import', { detail: file }));
+export function openImport(init?: File | ImportInit) {
+  const detail: ImportInit = init instanceof File ? { file: init } : (init ?? {});
+  window.dispatchEvent(new CustomEvent('cardboard:import', { detail }));
 }
 
 const MODES: { value: Mode; label: string; hint: string }[] = [
@@ -23,16 +33,16 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: 'summary', label: '요약 한 장', hint: '자료 카드만' },
 ];
 
-export default function ImportDialog({ initialFile, onClose }: { initialFile?: File; onClose: () => void }) {
+export default function ImportDialog({ init = {}, onClose }: { init?: ImportInit; onClose: () => void }) {
   const bundle = useApp((s) => s.bundle)!;
   const { screenToFlowPosition } = useReactFlow();
-  const [tab, setTab] = useState<Tab>('file');
+  const [tab, setTab] = useState<Tab>(init.url ? 'link' : init.text ? 'paste' : 'file');
   const [mode, setMode] = useState<Mode>('auto');
   const [extra, setExtra] = useState('');
-  const [url, setUrl] = useState('');
-  const [paste, setPaste] = useState('');
-  const [pasteName, setPasteName] = useState('');
-  const [file, setFile] = useState<File | null>(initialFile ?? null);
+  const [url, setUrl] = useState(init.url ?? '');
+  const [paste, setPaste] = useState(init.text ?? '');
+  const [pasteName, setPasteName] = useState(init.textName ?? '');
+  const [file, setFile] = useState<File | null>(init.file ?? null);
   const [convs, setConvs] = useState<ClaudeConversation[] | null>(null);
   const [convPick, setConvPick] = useState<string | null>(null);
   const [convQ, setConvQ] = useState('');
@@ -82,6 +92,16 @@ export default function ImportDialog({ initialFile, onClose }: { initialFile?: F
       setPhase('input');
     }
   };
+
+  // 새 프로젝트를 자료로 시작한 경우: 창이 열리자마자 정리 시작
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!init.auto || autoRan.current) return;
+    if (init.file?.name.toLowerCase().endsWith('.json')) return; // 대화 목록에서 먼저 고르기
+    autoRan.current = true;
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const add = () => {
     if (!result) return;

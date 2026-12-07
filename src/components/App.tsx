@@ -13,7 +13,7 @@ import { GraphView, TimelineView, BoardView, FlashcardView, ViewBg } from './Vie
 import QuickNote from './QuickNote';
 import Home from './Home';
 import ProjectInfoDialog from './ProjectInfoDialog';
-import ImportDialog from './ImportDialog';
+import ImportDialog, { type ImportInit } from './ImportDialog';
 import type { ProjectType } from '../types';
 import ErrorBoundary from './ErrorBoundary';
 import { DialogHost } from './Dialogs';
@@ -31,9 +31,9 @@ export default function App() {
   const [dialog, setDialog] = useState<'new' | 'settings' | 'categories' | null>(null);
   const [newType, setNewType] = useState<ProjectType | undefined>();
   const [infoId, setInfoId] = useState<string | null>(null);
-  const [importing, setImporting] = useState<{ file?: File } | null>(null);
+  const [importing, setImporting] = useState<ImportInit | null>(null);
   useEffect(() => {
-    const on = (e: Event) => setImporting({ file: (e as CustomEvent<File | undefined>).detail });
+    const on = (e: Event) => setImporting((e as CustomEvent<ImportInit>).detail ?? {});
     window.addEventListener('cardboard:import', on);
     return () => window.removeEventListener('cardboard:import', on);
   }, []);
@@ -147,7 +147,7 @@ export default function App() {
         {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
         {dialog === 'categories' && bundle && <CategoryDialog onClose={() => setDialog(null)} />}
         {bundle && !home && <QuickNote />}
-        {importing && bundle && !home && <ImportDialog initialFile={importing.file} onClose={() => setImporting(null)} />}
+        {importing && bundle && !home && <ImportDialog init={importing} onClose={() => setImporting(null)} />}
         {infoId && <ProjectInfoDialog id={infoId} onClose={() => setInfoId(null)} />}
         <DialogHost />
         {toast && <div className="toast">{toast}</div>}

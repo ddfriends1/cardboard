@@ -868,3 +868,4 @@ input:focus-visible, textarea:focus-visible, .select:focus-visible { outline: no
 .import-card b { font-size: 13px; font-weight: 650; }
 .import-card-body { font-size: 12px; line-height: 1.45; opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .import-note { padding: 8px 11px; border-radius: 8px; background: color-mix(in srgb, #C9962B 12%, transparent); color: var(--text); }
+.drop-zone.compact { padding: 14px 12px; gap: 4px; }
