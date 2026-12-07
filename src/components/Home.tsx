@@ -14,10 +14,10 @@ import AccountButton from './Account';
 
 const TYPE_ICON: Record<ProjectType, IconName> = { scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask' };
 const TYPE_LINE: Record<ProjectType, string> = {
-  scenario: '씬·캐릭터·사건으로 영화·드라마 각본을',
-  novel: '장면·인물·세계관으로 소설을',
-  study: '개념·정의·문제로 공부하고 복습까지',
-  research: '가설·자료·실험으로 연구를',
+  scenario: '씬 · 캐릭터 · 사건 · 플롯',
+  novel: '장면 · 캐릭터 · 세계관',
+  study: '개념 · 정의 · 문제 · 복습',
+  research: '가설 · 자료 · 실험 · 결론',
 };
 
 function ago(iso: string): string {
@@ -60,8 +60,6 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects]);
   const list = useMemo(() => projects.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase())), [projects, q]);
-  const hour = new Date().getHours();
-  const hello = hour < 6 ? '늦은 밤이네요' : hour < 12 ? '좋은 아침이에요' : hour < 18 ? '좋은 오후예요' : '좋은 저녁이에요';
 
   return (
     <div className="home">
@@ -84,8 +82,7 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
       </header>
 
       <main className="home-body">
-        <h1 className="home-hello">{hello}.</h1>
-        <p className="home-sub">무엇을 쓰고 싶으세요?</p>
+        <h2 className="home-section-title">새로 만들기</h2>
 
         <section className="home-new">
           {(Object.keys(PROJECT_TYPES) as ProjectType[]).map((t) => (
@@ -128,8 +125,8 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
 
           {projects.length === 0 ? (
             <div className="home-empty">
-              <p>아직 프로젝트가 없어요. 위에서 종류를 골라 시작하세요.</p>
-              {!email && <p className="hint">다른 기기에서 쓰던 카드가 있다면 오른쪽 위에서 로그인하면 불러옵니다.</p>}
+              <p>프로젝트 없음</p>
+              {!email && <p className="hint">로그인하면 다른 기기의 프로젝트를 불러옵니다</p>}
             </div>
           ) : (
             <div className="home-grid">
@@ -175,7 +172,7 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
                           onClick={async () => {
                             setMenu(null);
                             const ok = await askConfirm(`"${p.name}" 프로젝트를 지울까요?`, {
-                              message: '휴지통으로 옮겨집니다. 30일 안에는 홈 화면 아래 휴지통에서 되돌릴 수 있어요.',
+                              message: '휴지통에서 30일 동안 복구할 수 있습니다.',
                               okLabel: '삭제',
                               danger: true,
                             });
@@ -210,12 +207,12 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
             </button>
             {trashOpen && (
               <div className="home-trash-list">
-                <p className="hint">지운 지 30일이 지나면 자동으로 완전히 삭제됩니다.</p>
+                <p className="hint">30일 후 자동 삭제</p>
                 {trash.map((it) => (
                   <div key={it.key} className="home-trash-row">
                     <b>{it.name}</b>
                     <span className="hint">
-                      {PROJECT_TYPES[it.type as ProjectType]?.label ?? it.type} · {ago(it.deletedAt)} 지움
+                      {PROJECT_TYPES[it.type as ProjectType]?.label ?? it.type} · {ago(it.deletedAt)} 삭제
                     </span>
                     <span className="grow" />
                     <button
@@ -225,17 +222,16 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
                         if (id) noteProjectRestored(id);
                         await app.refreshProjects();
                         loadTrash();
-                        app.showToast(`"${it.name}"을(를) 되돌렸습니다.`);
                       }}
                     >
-                      되돌리기
+                      복구
                     </button>
                     <button
                       className="btn ghost small danger"
                       onClick={async () => {
-                        const ok = await askConfirm(`"${it.name}"을(를) 완전히 지울까요?`, {
-                          message: isApp() ? '맥의 휴지통으로 보냅니다. 앱에서는 더 이상 되돌릴 수 없어요.' : '되돌릴 수 없습니다.',
-                          okLabel: '완전히 삭제',
+                        const ok = await askConfirm(`"${it.name}"을(를) 영구 삭제할까요?`, {
+                          message: isApp() ? 'macOS 휴지통으로 이동합니다.' : '복구할 수 없습니다.',
+                          okLabel: '영구 삭제',
                           danger: true,
                         });
                         if (!ok) return;
@@ -243,7 +239,7 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
                         loadTrash();
                       }}
                     >
-                      완전히 삭제
+                      영구 삭제
                     </button>
                   </div>
                 ))}

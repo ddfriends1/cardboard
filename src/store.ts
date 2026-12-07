@@ -580,8 +580,8 @@ export const useApp = create<State>((set, get) => {
       if (!b || !cat) return '카테고리를 찾을 수 없습니다.';
       if (p.prefix !== undefined) {
         p.prefix = p.prefix.toUpperCase();
-        if (!/^[A-Z]{1,4}$/.test(p.prefix)) return '접두어는 영문 1~4자로 정해 주세요.';
-        if (b.project.categories.some((c) => c.id !== id && c.prefix === p.prefix)) return '다른 카테고리가 이미 쓰는 접두어입니다.';
+        if (!/^[A-Z]{1,4}$/.test(p.prefix)) return '접두어: 영문 1~4자';
+        if (b.project.categories.some((c) => c.id !== id && c.prefix === p.prefix)) return '이미 사용 중인 접두어';
       }
       mutate((nb) => {
         const c = nb.project.categories.find((x) => x.id === id)!;
@@ -620,7 +620,7 @@ export const useApp = create<State>((set, get) => {
       const library = [...get().library.filter((l) => l.prefix !== seed.prefix), seed];
       localStorage.setItem(LIBRARY_KEY, JSON.stringify(library));
       set({ library });
-      get().showToast(`"${cat.name}"을(를) 이 기기의 카테고리 보관함에 저장했습니다.`);
+      get().showToast(`"${cat.name}" 보관함에 저장됨`);
     },
     removeFromLibrary(prefix) {
       const library = get().library.filter((l) => l.prefix !== prefix);

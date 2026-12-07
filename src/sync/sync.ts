@@ -153,7 +153,7 @@ async function run() {
     useSync.setState({ status: 'idle', last: Date.now(), error: null });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    useSync.setState({ status: 'error', error: /offline|network|unavailable/i.test(msg) ? '인터넷 연결을 확인하세요. 연결되면 다시 맞춥니다.' : msg });
+    useSync.setState({ status: 'error', error: /offline|network|unavailable/i.test(msg) ? '오프라인 · 연결되면 자동 동기화' : msg });
   }
 }
 

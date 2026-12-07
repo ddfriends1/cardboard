@@ -222,7 +222,7 @@ function CardPanel({ id }: { id: string }) {
                 <button className="btn primary" disabled={!card.title.trim() && !card.body.trim()} onClick={() => askClaude([id])}>
                   <Icon name="send" size={14} /> 보내기
                 </button>
-                <div className="hint">현재 탭의 카드 전체와 이 대화 줄기를 함께 보냅니다.</div>
+                <div className="hint">현재 탭의 카드와 대화 흐름을 함께 보냅니다</div>
               </>
             )}
           </div>
@@ -242,7 +242,7 @@ function CardPanel({ id }: { id: string }) {
               카테고리 색으로 되돌리기
             </button>
           )}
-          {isHardToRead(color) && <div className="error-text">이 색에서는 글자가 잘 안 보입니다. 더 밝은 색을 권해요.</div>}
+          {isHardToRead(color) && <div className="error-text">글자가 잘 보이지 않는 색입니다</div>}
         </Section>
 
         <Section title="속성" count={Object.keys(card.fields).length}>
@@ -289,7 +289,7 @@ function CardPanel({ id }: { id: string }) {
         </Section>
 
         <Section title="연결" count={links.out.length + links.back.length}>
-          {links.out.length === 0 && links.back.length === 0 && <div className="hint">선을 잇거나 본문에 [[색인]]을 쓰면 여기에 보입니다.</div>}
+          {links.out.length === 0 && links.back.length === 0 && <div className="hint">연결 없음</div>}
           {links.out.length > 0 && <div className="label">이 카드가 가리킴</div>}
           {links.out.map((cid) => <LinkItem key={cid} cid={cid} />)}
           {links.back.length > 0 && <div className="label">이 카드를 가리킴</div>}
@@ -315,7 +315,6 @@ function CardPanel({ id }: { id: string }) {
               </button>
             )}
           </div>
-          <div className="hint">여러 탭에 놓아도 원본은 하나라서, 어디서 고치든 함께 바뀝니다.</div>
         </Section>
 
         {card.history?.length ? (
@@ -339,10 +338,10 @@ function CardPanel({ id }: { id: string }) {
         </button>
         {onActive && (
           <button className="btn ghost" onClick={() => app.removeFromTab(id, activeTabId)}>
-            탭에서 빼기
+            캔버스에서 치우기
           </button>
         )}
-        <button className="btn ghost danger" onClick={async () => (await askConfirm(`${card.index} 카드를 지울까요?`, { message: '모든 탭에서 사라집니다.', okLabel: '삭제', danger: true })) && app.deleteCard(id)}>
+        <button className="btn ghost danger" onClick={async () => (await askConfirm(`${card.index} 카드를 지울까요?`, { message: '모든 탭에서 삭제됩니다.', okLabel: '삭제', danger: true })) && app.deleteCard(id)}>
           <Icon name="trash" size={14} /> 삭제
         </button>
       </footer>
@@ -393,11 +392,11 @@ function EdgePanel({ id }: { id: string }) {
       </header>
       <div className="ins-scroll">
         <div className="hint">
-          {s?.index} → {t?.index} · 선의 양 끝 점을 끌면 붙는 위치가, 가운데 네모를 끌면 휘는 정도가 바뀝니다(두 번 누르면 자동).
+          {s?.index} → {t?.index} · 끝점과 가운데 손잡이를 끌어 조정 (더블클릭: 자동)
         </div>
         {(edge.ends || edge.bend) && (
           <button className="btn ghost left" onClick={() => app.setEdgeGeometry(tabId, id, { ends: undefined, bend: undefined })}>
-            선 위치를 자동으로 되돌리기
+            위치 자동으로
           </button>
         )}
 
@@ -459,7 +458,7 @@ function EdgePanel({ id }: { id: string }) {
             onClick={() => {
               const { color: _c, ...rest } = look;
               app.setSettings({ edgeDefaults: { ...defaults, [edge.kind]: rest } });
-              app.showToast(`새 ${edge.kind === 'conversation' ? '대화' : '연결'} 선의 기본 모양으로 저장했습니다.`);
+              app.showToast('기본 모양으로 저장됨');
             }}
           >
             이 모양을 기본으로

@@ -54,8 +54,8 @@ export default function App() {
       if (st.home || !st.bundle) return;
       e.preventDefault();
       const redo = k === 'y' || e.shiftKey;
-      const ok = redo ? st.redo() : st.undo();
-      if (ok) st.showToast(redo ? '다시 했습니다' : '되돌렸습니다');
+      if (redo) st.redo();
+      else st.undo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

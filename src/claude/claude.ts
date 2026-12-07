@@ -66,7 +66,7 @@ function buildMessages(b: ProjectBundle, tabId: string, sourceIds: string[], ins
 /** 구독 방식: 맥 앱(Tauri)에서 claude 명령을 실행. 브라우저에서는 쓸 수 없다. */
 async function runCli(system: string, messages: BetaMessageParam[], onText: (t: string) => void): Promise<string> {
   const tauri = (window as unknown as { __TAURI_INTERNALS__?: { invoke: (cmd: string, args: unknown) => Promise<string> } }).__TAURI_INTERNALS__;
-  if (!tauri) throw new Error('Claude 구독 방식은 맥 앱에서만 쓸 수 있습니다. 브라우저에서는 설정에서 API 키 방식을 고르세요.');
+  if (!tauri) throw new Error('Claude 구독은 맥 앱 전용입니다. 설정에서 API 키를 사용하세요.');
   const prompt = messages
     .map((m) => {
       const text = typeof m.content === 'string' ? m.content : (m.content ?? []).map((c) => ('text' in c ? c.text : '')).join('\n\n');
@@ -79,13 +79,13 @@ async function runCli(system: string, messages: BetaMessageParam[], onText: (t: 
 }
 
 function errorMessage(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return 'API 키가 올바르지 않습니다. 설정에서 키를 확인하세요.';
-  if (e instanceof Anthropic.PermissionDeniedError) return '이 API 키로는 이 모델을 쓸 권한이 없습니다.';
-  if (e instanceof Anthropic.NotFoundError) return '모델 이름을 찾을 수 없습니다. 설정에서 모델을 확인하세요.';
-  if (e instanceof Anthropic.RateLimitError) return '요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.';
+  if (e instanceof Anthropic.AuthenticationError) return 'API 키가 올바르지 않습니다';
+  if (e instanceof Anthropic.PermissionDeniedError) return '이 키로는 해당 모델을 쓸 수 없습니다';
+  if (e instanceof Anthropic.NotFoundError) return '모델을 찾을 수 없습니다';
+  if (e instanceof Anthropic.RateLimitError) return '요청이 많습니다. 잠시 후 다시 시도';
   if (e instanceof Anthropic.BadRequestError) return `요청 오류: ${e.message}`;
-  if (e instanceof Anthropic.APIConnectionError) return '인터넷 연결을 확인하세요.';
-  if (e instanceof Anthropic.APIError) return `Claude 서버 오류 (${e.status ?? '?'}). 잠시 뒤 다시 시도하세요.`;
+  if (e instanceof Anthropic.APIConnectionError) return '인터넷 연결 없음';
+  if (e instanceof Anthropic.APIError) return `Claude 서버 오류 (${e.status ?? '?'})`;
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -100,7 +100,7 @@ export async function askClaude(sourceIds: string[], instruction?: string): Prom
   if (!b || !tabId || sourceIds.length === 0) return;
   const { settings } = app;
   if (settings.mode === 'api' && !settings.apiKey.trim()) {
-    app.showToast('설정(⚙)에서 Claude API 키를 먼저 넣어 주세요.');
+    app.showToast('설정에서 API 키를 입력하세요');
     return;
   }
 
@@ -131,7 +131,7 @@ export async function askClaude(sourceIds: string[], instruction?: string): Prom
   // 2) 요청
   const fresh = useApp.getState().bundle!;
   const { messages, trimmed } = buildMessages(fresh, tabId, sourceIds, instruction);
-  if (trimmed) app.showToast('탭 내용이 많아 오래된 카드 일부를 줄여서 보냈습니다.');
+  if (trimmed) app.showToast('탭이 커서 오래된 카드는 요약해 보냄');
   const system = systemPrompt(fresh);
 
   let raw = '';
@@ -165,7 +165,7 @@ export async function askClaude(sourceIds: string[], instruction?: string): Prom
         }
       }
       const final = await stream.finalMessage();
-      if (final.stop_reason === 'refusal') throw new Error('Claude가 이 요청에는 답하지 않았습니다. 표현을 바꿔 다시 시도해 보세요.');
+      if (final.stop_reason === 'refusal') throw new Error('Claude가 답하지 않았습니다. 표현을 바꿔 다시 시도하세요');
     }
     const p = parseAnswer(raw);
     useApp.getState().updateCard(aiId, {

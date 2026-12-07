@@ -69,7 +69,7 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
                 className="tab-x"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  if (await askConfirm(`"${t.name}" 탭을 지울까요?`, { message: '카드 원본은 색인에 남습니다.', okLabel: '삭제', danger: true })) app.removeTab(t.id);
+                  if (await askConfirm(`"${t.name}" 탭을 지울까요?`, { message: '카드는 목록에 남습니다.', okLabel: '삭제', danger: true })) app.removeTab(t.id);
                 }}
               >
                 <Icon name="x" size={11} />

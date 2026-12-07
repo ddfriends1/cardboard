@@ -18,7 +18,7 @@ function CategoryForm({ initial, onSave, onCancel, submitLabel }: { initial: Cat
       className="cat-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!c.name.trim()) return setErr('이름을 정해 주세요.');
+        if (!c.name.trim()) return setErr('이름을 입력하세요');
         const r = onSave({ ...c, name: c.name.trim(), prefix: c.prefix.toUpperCase(), fields: fields.split(',').map((f) => f.trim()).filter(Boolean) });
         setErr(r);
       }}
@@ -60,8 +60,8 @@ export default function CategoryDialog({ onClose }: { onClose: () => void }) {
   const prefixTaken = (p: string, except?: string) => cats.some((c) => c.prefix === p && c.id !== except);
 
   const validateNew = (c: CategorySeed) => {
-    if (!/^[A-Z]{1,4}$/.test(c.prefix)) return '접두어는 영문 1~4자로 정해 주세요.';
-    if (prefixTaken(c.prefix)) return '이미 쓰는 접두어입니다.';
+    if (!/^[A-Z]{1,4}$/.test(c.prefix)) return '접두어: 영문 1~4자';
+    if (prefixTaken(c.prefix)) return '이미 사용 중인 접두어';
     return null;
   };
 
@@ -103,7 +103,7 @@ export default function CategoryDialog({ onClose }: { onClose: () => void }) {
                 const n = countOf(cat.id);
                 const fallback = userCats.find((c) => c.id !== cat.id)!;
                 const ok = await askConfirm(`"${cat.name}" 카테고리를 지울까요?`, {
-                  message: n ? `이 카테고리의 카드 ${n}장은 "${fallback.name}"(으)로 옮겨지고 색인이 새로 붙습니다.` : undefined,
+                  message: n ? `카드 ${n}장이 "${fallback.name}"(으)로 옮겨지고 색인이 바뀝니다.` : undefined,
                   okLabel: '삭제',
                   danger: true,
                 });
@@ -129,7 +129,7 @@ export default function CategoryDialog({ onClose }: { onClose: () => void }) {
             <Icon name="x" />
           </button>
         </header>
-        <p className="hint">카드의 색인은 카테고리 접두어로 붙습니다 (예: 소품 PR → PR-001). 접두어를 바꾸면 카드 색인과 링크가 모두 함께 바뀝니다.</p>
+        <p className="hint">색인 = 접두어 + 번호 (예: PR-001). 접두어를 바꾸면 색인과 링크가 함께 바뀝니다.</p>
 
         <div className="cat-list">
           {cats.map((c) => (
@@ -156,8 +156,8 @@ export default function CategoryDialog({ onClose }: { onClose: () => void }) {
         )}
 
         <h3 className="modal-sub">이 기기의 보관함</h3>
-        <p className="hint">보관함에 저장한 카테고리는 다른 프로젝트에서도 바로 꺼내 쓸 수 있고, 새 프로젝트를 만들 때 함께 넣을 수 있습니다.</p>
-        {library.length === 0 && <div className="empty-note">아직 비어 있어요. 위 목록에서 ↓ 버튼으로 저장하세요.</div>}
+        <p className="hint">저장한 카테고리는 다른 프로젝트에서 다시 쓸 수 있습니다.</p>
+        {library.length === 0 && <div className="empty-note">비어 있음</div>}
         <div className="cat-list">
           {library.map((l) => {
             const used = prefixTaken(l.prefix);

@@ -83,7 +83,7 @@ export default function AccountButton({ compact = false, placement = 'down' }: {
               onClick={async () => {
                 setOpen(false);
                 await signOut();
-                toast('로그아웃했습니다. 이 기기의 카드는 그대로 남아 있어요.');
+                toast('로그아웃됨');
               }}
             >
               <Icon name="x" size={14} />

@@ -14,7 +14,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode; labe
     return (
       <div className="crash">
         <h2>{this.props.label ?? '화면'}을(를) 그리다 문제가 생겼어요</h2>
-        <p>작업한 내용은 저장되어 있습니다. 다시 시도해도 같은 문제가 나면 아래 오류 내용을 알려 주세요.</p>
+        <p>작업 내용은 저장되어 있습니다.</p>
         <pre>{this.state.error.message}</pre>
         <div className="row">
           <button className="btn primary" onClick={() => this.setState({ error: null })}>다시 시도</button>

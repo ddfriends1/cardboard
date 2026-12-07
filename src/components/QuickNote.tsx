@@ -28,7 +28,7 @@ export default function QuickNote() {
     const n = s.bundle!.canvases[tab].placements.length;
     const [first, ...rest] = text.trim().split('\n');
     const id = s.createCard({ categoryId: cat, x: -400, y: n * 30, patch: { title: first.slice(0, 60), body: rest.join('\n').trim() } });
-    s.showToast('빠른 메모를 카드로 추가했습니다.');
+    s.showToast('메모 추가됨');
     s.focusCard(id);
     setText('');
     setOpen(false);
@@ -40,7 +40,7 @@ export default function QuickNote() {
         <textarea
           className="textarea"
           autoFocus
-          placeholder="첫 줄은 제목이 됩니다. ⌘/Ctrl+Enter로 저장"
+          placeholder="첫 줄 = 제목 · ⌘Enter 저장"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

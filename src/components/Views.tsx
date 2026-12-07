@@ -247,7 +247,7 @@ export function GraphView() {
           </g>
         </svg>
       )}
-      {ids.length === 0 && <div className="empty-center">카드가 없습니다.</div>}
+      {ids.length === 0 && <div className="empty-center">카드 없음</div>}
     </div>
   );
 }
@@ -288,7 +288,7 @@ export function TimelineView() {
           </div>
         ))}
       </div>
-      {!items.length && <div className="empty-center">이 카테고리에 카드가 없습니다.</div>}
+      {!items.length && <div className="empty-center">카드 없음</div>}
     </div>
   );
 }
@@ -410,7 +410,7 @@ export function FlashcardView() {
           </div>
         </>
       ) : (
-        <div className="empty-center">오늘 복습할 카드가 없습니다.</div>
+        <div className="empty-center">오늘 복습할 카드 없음</div>
       )}
     </div>
   );

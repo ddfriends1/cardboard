@@ -151,7 +151,7 @@ function LookTab() {
                       const list = await window.queryLocalFonts!();
                       setFamilies([...new Set(list.map((f) => f.family))].sort((a, b) => a.localeCompare(b, 'ko')));
                     } catch {
-                      setFontErr('글꼴 목록을 읽을 권한이 없습니다. 이름을 직접 써 주세요.');
+                      setFontErr('글꼴 목록 권한 없음 — 이름을 직접 입력하세요');
                     }
                   }}
                 >
@@ -183,17 +183,17 @@ function ClaudeTab() {
         <div className="choice-grid">
           <button className={`choice ${settings.mode === 'api' ? 'on' : ''}`} onClick={() => set({ mode: 'api' })}>
             <b>API 키</b>
-            <span>맥·아이패드·아이폰·웹 모두. 쓴 만큼 요금.</span>
+            <span>모든 기기 · 사용량만큼 요금</span>
           </button>
           <button className={`choice ${settings.mode === 'cli' ? 'on' : ''}`} disabled={!isApp()} onClick={() => set({ mode: 'cli' })}>
             <b>Claude 구독</b>
-            <span>{isApp() ? '이 맥에 설치된 Claude Code로 답합니다. 추가 요금 없음.' : '맥 앱에서만 쓸 수 있어요.'}</span>
+            <span>{isApp() ? '설치된 Claude Code 사용 · 추가 요금 없음' : '맥 앱 전용'}</span>
           </button>
         </div>
       </div>
       {settings.mode === 'api' && (
         <div className="set-group">
-          <Row label="API 키" hint="console.anthropic.com → API Keys에서 발급합니다. 이 기기에만 저장되고 서버·프로젝트 파일에는 올라가지 않습니다.">
+          <Row label="API 키" hint="console.anthropic.com에서 발급 · 이 기기에만 저장">
             <input type="password" placeholder="sk-ant-…" value={settings.apiKey} onChange={(e) => set({ apiKey: e.target.value.trim() })} />
           </Row>
           <Row label="모델">
@@ -220,16 +220,16 @@ function AccountTab() {
     <div className="set-group">
       {email ? (
         <>
-          <p className="set-lead">Google 계정으로 로그인되어 있습니다. 같은 계정으로 로그인한 맥 앱·아이폰·아이패드·웹에서 카드가 자동으로 맞춰집니다.</p>
+          <p className="set-lead">같은 계정으로 로그인한 모든 기기에서 자동으로 동기화됩니다.</p>
           <AccountButton />
         </>
       ) : (
         <>
-          <p className="set-lead">Google로 로그인하면 이 기기의 프로젝트가 Cardboard 서버에 보관되고, 다른 기기에서 같은 계정으로 로그인하면 그대로 이어서 쓸 수 있어요.</p>
+          <p className="set-lead">로그인하면 모든 기기에서 같은 프로젝트를 씁니다.</p>
           <AccountButton />
         </>
       )}
-      <p className="hint">카드는 내 계정만 읽고 쓸 수 있게 잠겨 있습니다. 로그아웃해도 이 기기의 카드는 그대로 남습니다.</p>
+      <p className="hint">내 계정만 접근할 수 있습니다. 로그아웃해도 이 기기의 데이터는 유지됩니다.</p>
     </div>
   );
 }

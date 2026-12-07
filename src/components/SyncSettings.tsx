@@ -13,7 +13,7 @@ export function StorageSettings() {
   if (!isApp()) {
     return (
       <p className="hint">
-        웹에서는 이 브라우저 안에 저장됩니다. 다른 기기와 함께 쓰려면 아래에서 Google로 로그인하세요. 마크다운 폴더로 저장하려면 사이드바 아래 내보내기를 쓰세요.
+        이 브라우저에 저장됩니다. 다른 기기와 맞추려면 계정·동기화에서 로그인하세요.
       </p>
     );
   }
@@ -25,7 +25,7 @@ export function StorageSettings() {
         <button
           className="btn ghost"
           onClick={async () => {
-            const p = await invoke<string | null>('pick_folder', { prompt: '프로젝트를 저장할 폴더를 고르세요' });
+            const p = await invoke<string | null>('pick_folder', { prompt: '저장 폴더 선택' });
             if (p) set({ dataDir: p.replace(/\/$/, '') });
           }}
         >
@@ -37,7 +37,7 @@ export function StorageSettings() {
       </div>
       <span />
       <span className="hint">
-        프로젝트마다 폴더 하나, 카드마다 마크다운 파일 하나로 저장됩니다. 이 폴더를 Obsidian 보관함으로 열 수 있어요. iCloud Drive 안의 폴더를 고르면 다른 맥과도 공유됩니다.
+        프로젝트는 폴더, 카드는 마크다운 파일로 저장됩니다. Obsidian 보관함으로 열 수 있습니다.
         {settings.dataDir && (
           <>
             {' '}

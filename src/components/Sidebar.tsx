@@ -56,7 +56,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
     if (!bundle) return;
     try {
       const name = await exportToFolder(bundle);
-      app.showToast(`"${name}" 폴더에 마크다운으로 저장했습니다.`);
+      app.showToast(`"${name}" 폴더에 저장됨`);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') app.showToast(`내보내기 실패: ${(e as Error).message}`);
     }
@@ -65,9 +65,9 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
     setProjMenu(false);
     try {
       await app.importBundle(await importFromFolder());
-      app.showToast('폴더에서 프로젝트를 불러왔습니다.');
+      
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') app.showToast((e as Error).message || 'Cardboard 프로젝트 폴더가 아닌 것 같아요.');
+      if ((e as Error).name !== 'AbortError') app.showToast((e as Error).message || 'Cardboard 프로젝트 폴더가 아닙니다');
     }
   };
 
@@ -163,7 +163,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
                     onClick={async () => {
                       setProjMenu(false);
                       const ok = await askConfirm(`"${bundle.project.name}" 프로젝트를 지울까요?`, {
-                        message: '휴지통으로 옮겨집니다. 30일 안에는 홈 화면 아래 휴지통에서 되돌릴 수 있어요.',
+                        message: '휴지통에서 30일 동안 복구할 수 있습니다.',
                         okLabel: '삭제',
                         danger: true,
                       });
@@ -171,7 +171,6 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
                         const id = bundle.project.id;
                         await app.deleteProject(id);
                         noteProjectDeleted(id);
-                        app.showToast('프로젝트를 지웠습니다.');
                       }
                     }}
                   >

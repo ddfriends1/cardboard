@@ -185,17 +185,20 @@ const isTyping = () => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 };
 
-type Ctx = { x: number; y: number; flow: { x: number; y: number }; kind: 'card' | 'pane' | 'edge'; id?: string } | null;
+type Ctx = { x: number; y: number; flow: { x: number; y: number }; kind: 'cards' | 'pane' | 'edge'; ids?: string[]; id?: string } | null;
 
-/** 오른쪽 클릭 메뉴: 카드 · 빈 곳 · 선 */
+/** 오른쪽 클릭 메뉴: 카드(여러 장이면 모두에 적용) · 빈 곳 · 선 */
 function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClose: () => void; onInsert: (flow: { x: number; y: number }, screen: { x: number; y: number }) => void }) {
   const app = useApp.getState();
   const bundle = useApp((s) => s.bundle)!;
   const tabId = useApp((s) => s.activeTabId)!;
-  const card = ctx.kind === 'card' && ctx.id ? bundle.cards[ctx.id] : null;
-  const item = (icon: Parameters<typeof Icon>[0]['name'], label: string, fn: () => void, extra = '', kbd?: string) => (
+  const cards = (ctx.kind === 'cards' ? (ctx.ids ?? []) : []).map((id) => bundle.cards[id]).filter(Boolean);
+  const one = cards.length === 1 ? cards[0] : null;
+  const ids = cards.map((c) => c.id);
+  const item = (icon: Parameters<typeof Icon>[0]['name'], label: string, fn: () => void, extra = '', kbd?: string, hint?: string) => (
     <button
       className={`menu-item ${extra}`}
+      title={hint}
       onClick={() => {
         onClose();
         fn();
@@ -206,27 +209,43 @@ function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClos
       {kbd && <span className="kbd">{kbd}</span>}
     </button>
   );
-  return (
-    createPortal(<>
+  return createPortal(
+    <>
       <div className="menu-scrim fixed" onMouseDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
       <div className="menu ctx-menu" style={{ position: 'fixed', left: ctx.x, top: ctx.y }}>
-        {card && (
+        {cards.length > 0 && (
           <>
-            {item('edit', '카드에서 바로 쓰기', () => app.setEditing(card.id), '', '더블클릭')}
-            {card.author === 'user' && item('sparkle', 'Claude에게 보내기', () => askClaude([card.id]))}
+            {cards.length > 1 && <div className="menu-label-row">카드 {cards.length}장</div>}
+            {one && item('edit', '바로 쓰기', () => app.setEditing(one.id), '', '더블클릭')}
+            {cards.some((c) => c.author === 'user') &&
+              item('sparkle', cards.length > 1 ? 'Claude에게 함께 보내기' : 'Claude에게 보내기', () => askClaude(cards.filter((c) => c.author === 'user').map((c) => c.id)))}
             <div className="ctx-colors">
               {PASTELS.slice(0, 10).map((c) => (
-                <button key={c} className="swatch" style={{ background: c }} title="카드 색" onClick={() => (app.updateCard(card.id, { color: c }), onClose())} />
+                <button
+                  key={c}
+                  className="swatch"
+                  style={{ background: c }}
+                  title="색"
+                  onClick={() => {
+                    for (const id of ids) app.updateCard(id, { color: c });
+                    onClose();
+                  }}
+                />
               ))}
             </div>
             <div className="menu-sep" />
-            {item('copy', '복제', () => app.duplicateCard(card.id))}
-            {item('layers', '이 탭에서 빼기', () => app.removeFromTab(card.id, tabId), '', '⌫')}
+            {item('copy', '복제', () => ids.forEach((id) => app.duplicateCard(id)))}
+            {item('layers', '캔버스에서 치우기', () => ids.forEach((id) => app.removeFromTab(id, tabId)), '', '⌫', '이 탭의 캔버스에서만 없애고, 카드는 왼쪽 목록에 남깁니다')}
             {item(
               'trash',
-              '카드 삭제',
+              cards.length > 1 ? `카드 ${cards.length}장 삭제` : '삭제',
               async () => {
-                if (await askConfirm(`${card.index} 카드를 지울까요?`, { message: '모든 탭에서 사라집니다. ⌘Z로 되돌릴 수 있어요.', okLabel: '삭제', danger: true })) app.deleteCard(card.id);
+                const ok = await askConfirm(cards.length > 1 ? `카드 ${cards.length}장을 삭제할까요?` : `${one!.index} 카드를 삭제할까요?`, {
+                  message: '모든 탭에서 삭제됩니다. ⌘Z로 되돌리기',
+                  okLabel: '삭제',
+                  danger: true,
+                });
+                if (ok) ids.forEach((id) => app.deleteCard(id));
               },
               'danger',
             )}
@@ -234,18 +253,19 @@ function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClos
         )}
         {ctx.kind === 'pane' && (
           <>
-            {item('plus', '여기에 카드 추가', () => onInsert(ctx.flow, { x: ctx.x, y: ctx.y }), '', '더블클릭')}
+            {item('plus', '카드 추가', () => onInsert(ctx.flow, { x: ctx.x, y: ctx.y }), '', '더블클릭')}
             {item('frame', '묶음 상자 추가', () => app.addGroup(tabId, { title: '', x: ctx.flow.x, y: ctx.flow.y, w: 640, h: 420, color: '#DDD7F4' }), '', 'F')}
           </>
         )}
         {ctx.kind === 'edge' && ctx.id && (
           <>
-            {item('edit', '선 모양 바꾸기', () => app.selectEdge(ctx.id!))}
-            {item('trash', '선 지우기', () => app.removeEdge(tabId, ctx.id!), 'danger', '⌫')}
+            {item('edit', '선 모양', () => app.selectEdge(ctx.id!))}
+            {item('trash', '선 삭제', () => app.removeEdge(tabId, ctx.id!), 'danger', '⌫')}
           </>
         )}
       </div>
-    </>, document.body)
+    </>,
+    document.body,
   );
 }
 
@@ -496,18 +516,27 @@ export default function Canvas() {
     [app, tabId, screenToFlowPosition],
   );
 
-  const openCtx = (e: React.MouseEvent | MouseEvent, kind: 'card' | 'pane' | 'edge', id?: string) => {
+  const openCtx = (e: React.MouseEvent | MouseEvent, kind: 'card' | 'pane' | 'edge', id?: string, many?: string[]) => {
     e.preventDefault();
     // 메뉴는 화면 맨 위층에 띄우므로 화면 좌표 그대로, 화면 밖으로 나가지 않게만 조정
-    const h = kind === 'card' ? 300 : 110;
-    setCtx({
+    const h = kind === 'card' ? 320 : 110;
+    const pos = {
       x: Math.min(e.clientX, window.innerWidth - 236),
       y: e.clientY + h > window.innerHeight ? Math.max(8, e.clientY - h) : e.clientY,
       flow: screenToFlowPosition({ x: e.clientX, y: e.clientY }),
-      kind,
-      id,
-    });
-    if (kind === 'card' && id) app.select(id);
+    };
+    if (kind === 'card') {
+      // 이미 여러 장 골라 둔 카드 중 하나를 누르면 → 고른 카드 모두에 적용. 아니면 그 카드 하나만 고른다.
+      const selected = nodesRef.current.filter((n) => n.type === 'card' && n.selected).map((n) => n.id);
+      const ids = many ?? (id && selected.includes(id) && selected.length > 1 ? selected : id ? [id] : []);
+      if (ids.length === 1) {
+        app.setMultiSelected(ids);
+        app.select(ids[0]);
+      }
+      setCtx({ ...pos, kind: 'cards', ids });
+      return;
+    }
+    setCtx({ ...pos, kind, id });
   };
 
   const onPaneClick = (e: React.MouseEvent) => {
@@ -560,6 +589,7 @@ export default function Canvas() {
         onConnect={onConnect}
         onConnectEnd={onConnectEnd}
         onNodeContextMenu={(e, n) => n.type === 'card' && openCtx(e, 'card', n.id)}
+        onSelectionContextMenu={(e, ns) => openCtx(e, 'card', undefined, ns.filter((n) => n.type === 'card').map((n) => n.id))}
         onPaneContextMenu={(e) => openCtx(e, 'pane')}
         onEdgeContextMenu={(e, ed) => openCtx(e, 'edge', ed.id)}
         onNodeDragStart={onNodeDragStart}
@@ -623,7 +653,7 @@ export default function Canvas() {
       )}
       {canvas.placements.length === 0 && (
         <div className="canvas-empty">
-          <p>빈 곳을 더블클릭하거나, 아래 막대에서 카드 종류를 골라 시작하세요.</p>
+          <p>더블클릭해서 카드 추가</p>
         </div>
       )}
     </div>

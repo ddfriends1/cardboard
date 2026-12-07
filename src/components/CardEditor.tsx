@@ -42,7 +42,7 @@ export default function CardEditor({ cardId }: { cardId: string }) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, codeBlock: false, horizontalRule: false }),
-      Placeholder.configure({ placeholder: '내용을 쓰세요. [[ 를 치면 다른 카드를 링크할 수 있어요.' }),
+      Placeholder.configure({ placeholder: '내용 · [[ 로 다른 카드 연결' }),
       WikiLinkHighlight,
     ],
     content: markdownToHtml(card.body),

@@ -46,7 +46,7 @@ export async function signIn(): Promise<void> {
     const q = new URLSearchParams(await waiting);
     if (q.get('error')) throw new Error(q.get('error')!);
     const idToken = q.get('id_token');
-    if (!idToken) throw new Error('로그인 결과를 받지 못했습니다. 다시 시도해 주세요.');
+    if (!idToken) throw new Error('로그인 실패. 다시 시도하세요');
     await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, q.get('access_token') ?? undefined));
     return;
   }
@@ -55,7 +55,7 @@ export async function signIn(): Promise<void> {
   } catch (e) {
     const code = (e as { code?: string }).code ?? '';
     if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, provider);
-    else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') throw new Error('로그인을 취소했습니다.');
+    else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') throw new Error('로그인 취소됨');
     else throw e;
   }
 }
@@ -84,7 +84,7 @@ export async function handleAppLoginPage(): Promise<boolean> {
       const r = await signInWithPopup(auth!, new GoogleAuthProvider());
       const cred = GoogleAuthProvider.credentialFromResult(r);
       if (!cred?.idToken) throw new Error('로그인 정보가 비어 있습니다.');
-      render('로그인되었습니다. 앱으로 돌아가는 중…');
+      render('로그인됨 · 앱으로 돌아갑니다');
       const q = new URLSearchParams({ id_token: cred.idToken, ...(cred.accessToken ? { access_token: cred.accessToken } : {}) });
       location.href = `http://127.0.0.1:${port}/done?${q}`;
     } catch (e) {
@@ -92,7 +92,7 @@ export async function handleAppLoginPage(): Promise<boolean> {
       document.getElementById('go')!.onclick = go;
     }
   };
-  render('아래 버튼을 눌러 Google 계정으로 로그인하면 앱이 자동으로 이어집니다.', true);
+  render('Google 계정으로 로그인하세요.', true);
   document.getElementById('go')!.onclick = go;
   return true;
 }
