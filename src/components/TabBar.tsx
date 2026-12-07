@@ -33,11 +33,11 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
 
   return (
     <header className="topbar" data-tauri-drag-region>
-      <button className="icon-btn" onClick={onToggleSidebar} title="사이드바">
-        <Icon name="sidebar" />
-      </button>
       <button className="icon-btn" onClick={() => useApp.getState().goHome()} title="홈">
         <Icon name="home" />
+      </button>
+      <button className="icon-btn" onClick={onToggleSidebar} title="사이드바">
+        <Icon name="sidebar" />
       </button>
       <div className="tabs" data-tauri-drag-region>
         {bundle?.project.tabs.map((t, i) => (
@@ -68,7 +68,7 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
                 openEditor(t.id, e.currentTarget.parentElement as HTMLElement);
               }}
             >
-              <Icon name="more" size={12} />
+              <Icon name="more" size={16} />
             </button>
           </div>
         ))}

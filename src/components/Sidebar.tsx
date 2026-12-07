@@ -235,7 +235,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onProj
                       >
                         <span className="sb-idx">{c.index}</span>
                         <span className={`sb-title ${c.title.trim() ? '' : 'dim'}`}>{label}</span>
-                        {n === 0 && <span className="sb-badge" title="어느 탭에도 놓이지 않음">·</span>}
+                        {n === 0 && <span className="sb-badge loose" title="캔버스에서 치운 카드 (어느 탭에도 없음)" />}
                         {n > 1 && <span className="sb-badge" title={`${n}개 탭에 있음`}>{n}</span>}
                       </div>
                     );

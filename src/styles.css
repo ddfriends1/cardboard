@@ -175,7 +175,9 @@ button.chip:hover { border-color: var(--border); }
 .sb-idx { font-family: 'SF Mono', ui-monospace, monospace; font-size: 10.5px; color: var(--muted); flex: none; width: 46px; }
 .sb-title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 28px; }
 .sb-title.dim { color: var(--muted); }
-.sb-badge { font-size: 10.5px; color: var(--muted); }
+.sb-badge { font-size: 11px; font-weight: 600; color: var(--muted); flex: none; }
+/* 캔버스에서 치운 카드 표시: 속이 빈 동그라미 */
+.sb-badge.loose { width: 8px; height: 8px; border-radius: 50%; border: 1.75px solid var(--muted); align-self: center; }
 .sb-foot { display: flex; align-items: center; gap: 2px; padding: 8px; border-top: 1px solid var(--border); }
 
 /* 맥 앱: 제목 표시줄을 화면에 겹쳐 쓰므로 신호등 버튼 자리를 비운다 */
@@ -824,7 +826,8 @@ input:focus-visible, textarea:focus-visible, .select:focus-visible { outline: no
 .type-choice.on svg { color: var(--text); }
 
 /* 탭 정보 · 프로젝트 정보 */
-.tab-more { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; border-radius: 4px; opacity: 0; color: var(--muted); margin-right: -4px; }
+.tab-more svg path { stroke-width: 2.6; }
+.tab-more { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 4px; opacity: 0; color: var(--muted); margin-right: -4px; }
 .tab:hover .tab-more, .tab.current .tab-more { opacity: 1; }
 .tab-more:hover { background: var(--hover); color: var(--text); }
 .tab-x { display: none !important; }
