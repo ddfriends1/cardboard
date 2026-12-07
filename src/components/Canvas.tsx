@@ -378,27 +378,41 @@ export default function Canvas() {
     const down = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || isTyping()) return;
       e.preventDefault();
-      if (e.repeat) return;
-      setSpaceHeld(true);
-      // 맥 앱: 누르고 있는 동안 생기는 자동 반복 입력을 앱이 미리 걸러 커서가 깜빡이지 않게 한다
-      if (isApp()) invoke('set_space_pan', { on: true }).catch(() => {});
-    };
-    const stop = () => {
-      setSpaceHeld(false);
-      if (isApp()) invoke('set_space_pan', { on: false }).catch(() => {});
+      if (!e.repeat) setSpaceHeld(true);
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
-      stop();
+      if (e.code === 'Space') setSpaceHeld(false);
     };
-    const blur = () => stop();
+    const blur = () => setSpaceHeld(false);
     window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
     window.addEventListener('blur', blur);
+
+    // 맥 앱: 글 쓰는 칸이 아닐 때는 스페이스 누름을 앱(Rust)이 먼저 받아 "space-down" 신호로 보내 준다
+    // (웹 화면이 키 입력을 받으면 맥이 커서를 숨기기 때문). 포커스가 바뀔 때마다 지금 가로채도 되는지 알려 준다.
+    let unlisten: (() => void) | null = null;
+    // 대화상자·메뉴 안에서는 스페이스가 버튼 누르기 등에 쓰이므로 가로채지 않는다
+    const canPan = () => !isTyping() && !(document.activeElement as HTMLElement | null)?.closest?.('.modal, .menu, .select-list');
+    const sync = () => invoke('set_space_pan', { on: canPan() }).catch(() => {});
+    const onFocusOut = () => setTimeout(sync, 0);
+    if (isApp()) {
+      sync();
+      window.addEventListener('focusin', sync);
+      window.addEventListener('focusout', onFocusOut);
+      import('@tauri-apps/api/event').then(({ listen }) =>
+        listen('space-down', () => canPan() && setSpaceHeld(true)).then((u) => (unlisten = u)),
+      );
+    }
     return () => {
       window.removeEventListener('keydown', down, true);
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', blur);
+      if (isApp()) {
+        window.removeEventListener('focusin', sync);
+        window.removeEventListener('focusout', onFocusOut);
+        invoke('set_space_pan', { on: false }).catch(() => {});
+        unlisten?.();
+      }
     };
   }, []);
 

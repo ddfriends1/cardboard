@@ -34,7 +34,7 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
       <button className="icon-btn" onClick={() => useApp.getState().goHome()} title="홈">
         <Icon name="home" />
       </button>
-      <div className="tabs">
+      <div className="tabs" data-tauri-drag-region>
         {bundle?.project.tabs.map((t, i) => (
           <div
             key={t.id}
@@ -83,7 +83,7 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
           </button>
         )}
       </div>
-      <div className="topbar-right">
+      <div className="topbar-right" data-tauri-drag-region>
         <div className="undo-group">
           <button className="icon-btn" disabled={!canUndo} onClick={() => app.undo()} title="되돌리기 (⌘Z)">
             <Icon name="undo" />

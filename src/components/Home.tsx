@@ -64,11 +64,11 @@ export default function Home({ onNew, onSettings }: { onNew: (t?: ProjectType) =
   return (
     <div className="home">
       <header className="home-top" data-tauri-drag-region>
-        <div className="home-brand">
+        <div className="home-brand" data-tauri-drag-region>
           <span className="home-logo">C</span>
           <span>Cardboard</span>
         </div>
-        <span className="grow" />
+        <span className="grow" data-tauri-drag-region />
         {bundle && (
           <button className="btn ghost home-resume" onClick={() => useApp.setState({ home: false })} title="하던 프로젝트로 돌아가기">
             <span className="home-resume-label">이어서</span>

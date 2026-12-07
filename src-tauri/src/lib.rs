@@ -341,8 +341,9 @@ async fn http_post_form(url: String, body: String) -> Result<String, String> {
 // ---------------- 스페이스바 화면 이동 중 커서 깜빡임 막기 (맥) ----------------
 // 맥은 키 입력이 들어올 때마다 "타자 치는 중"으로 보고 마우스 커서를 숨긴다(마우스를 움직이면 다시 보임).
 // 스페이스바를 꾹 누르고 끌면 초당 수십 번 오는 "자동 반복" 입력마다 커서가 숨었다 나타나 깜빡인다.
-// 그래서 캔버스에서 스페이스로 화면을 옮기는 동안에는 자동 반복 입력을 앱 맨 앞에서 버린다
-// (첫 입력과 떼는 입력은 그대로 전달되므로 동작은 같다). 웹 브라우저(크롬)가 하는 것과 같은 결과.
+// 그래서 캔버스에 있을 때(글 쓰는 칸이 아닐 때)는 스페이스 누름을 앱 맨 앞에서 받아 웹 화면으로 보내지 않고,
+// 대신 "스페이스 눌림" 신호만 따로 보낸다. 웹 화면이 키 입력을 받지 않으니 맥이 커서를 숨기지 않는다.
+// 떼는 입력은 그대로 전달되어 화면 이동이 끝난다. 결과는 웹 브라우저(크롬)와 같다.
 // 추가 라이브러리 없이 맥 기본 Objective-C 런타임을 직접 부른다.
 #[cfg(target_os = "macos")]
 mod spacepan {
@@ -350,6 +351,7 @@ mod spacepan {
   use std::sync::atomic::{AtomicBool, Ordering};
 
   pub static ACTIVE: AtomicBool = AtomicBool::new(false);
+  pub static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
   #[link(name = "objc")]
   unsafe extern "C" {
@@ -381,7 +383,7 @@ mod spacepan {
     unsafe { sel_registerName(name.as_ptr()) }
   }
 
-  /// 키 입력마다 불린다: 스페이스 이동 중이고, 스페이스(키 코드 49)의 자동 반복이면 버린다
+  /// 키 입력마다 불린다: 캔버스에서 스페이스(키 코드 49)를 누르면 웹 화면에 넘기지 않고 신호만 보낸다
   unsafe extern "C" fn handler(_b: *const Block, event: *mut c_void) -> *mut c_void {
     if event.is_null() || !ACTIVE.load(Ordering::Relaxed) {
       return event;
@@ -389,7 +391,16 @@ mod spacepan {
     unsafe {
       let key_code: unsafe extern "C" fn(*mut c_void, *mut c_void) -> u16 = std::mem::transmute(objc_msgSend as *const ());
       let is_repeat: unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool = std::mem::transmute(objc_msgSend as *const ());
-      if key_code(event, sel(c"keyCode")) == 49 && is_repeat(event, sel(c"isARepeat")) {
+      let flags: unsafe extern "C" fn(*mut c_void, *mut c_void) -> u64 = std::mem::transmute(objc_msgSend as *const ());
+      // ⌘·⌃·⌥와 함께 누른 스페이스(단축키)는 그대로 둔다
+      let mods = flags(event, sel(c"modifierFlags")) & ((1 << 20) | (1 << 18) | (1 << 19));
+      if key_code(event, sel(c"keyCode")) == 49 && mods == 0 {
+        if !is_repeat(event, sel(c"isARepeat")) {
+          if let Some(app) = APP.get() {
+            use tauri::Emitter;
+            let _ = app.emit("space-down", ());
+          }
+        }
         return std::ptr::null_mut();
       }
     }
@@ -421,7 +432,7 @@ mod spacepan {
   }
 }
 
-/// 캔버스가 스페이스로 화면 이동을 시작/끝낼 때 알려 준다
+/// 캔버스에 있고 글 쓰는 칸이 아닐 때 on — 이때만 스페이스를 앱이 가로챈다
 #[tauri::command]
 fn set_space_pan(on: bool) {
   #[cfg(target_os = "macos")]
@@ -436,6 +447,7 @@ pub fn run() {
     .setup(|app| {
       #[cfg(target_os = "macos")]
       {
+        let _ = spacepan::APP.set(app.handle().clone());
         let _ = app.handle().run_on_main_thread(spacepan::install);
       }
       #[cfg(not(target_os = "macos"))]

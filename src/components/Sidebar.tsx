@@ -245,7 +245,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
         </>
       )}
 
-      <div className="sb-foot">
+      <div className="sb-foot" data-tauri-drag-region>
         {bundle && (
           <>
             <button className="icon-btn" onClick={onCategories} title="카테고리 관리">
@@ -295,7 +295,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
             </div>
           </>
         )}
-        <span className="grow" />
+        <span className="grow" data-tauri-drag-region />
         <AccountButton compact placement="up" />
         <button className="icon-btn" onClick={onSettings} title="설정">
           <Icon name="settings" />
