@@ -11,6 +11,8 @@ import SettingsDialog from './SettingsDialog';
 import CategoryDialog from './CategoryDialog';
 import { GraphView, TimelineView, BoardView, FlashcardView, ViewBg } from './Views';
 import QuickNote from './QuickNote';
+import Home from './Home';
+import type { ProjectType } from '../types';
 import ErrorBoundary from './ErrorBoundary';
 import { DialogHost } from './Dialogs';
 import { startAutoSync } from '../sync/sync';
@@ -25,6 +27,8 @@ export default function App() {
   const edgeId = useApp((s) => s.selectedEdgeId);
   const multiCount = useApp((s) => s.multiSelected.length);
   const [dialog, setDialog] = useState<'new' | 'settings' | 'categories' | null>(null);
+  const [newType, setNewType] = useState<ProjectType | undefined>();
+  const home = useApp((s) => s.home);
   // 좁은 화면(아이폰 등)에서는 사이드바를 닫은 채로 시작한다
   const narrow = () => window.innerWidth <= 960;
   const [sidebarOpen, setSidebarOpen] = useState(() => !narrow());
@@ -60,11 +64,21 @@ export default function App() {
     r.style.colorScheme = theme.dark ? 'dark' : 'light';
   }, [theme, settings.fontFamily, settings.fontSize]);
 
-  const showInspector = bundle && view === 'canvas' && (selectedId || edgeId || multiCount > 1);
+  const showInspector = !home && bundle && view === 'canvas' && (selectedId || edgeId || multiCount > 1);
 
   return (
     <ReactFlowProvider>
       <div className="app">
+        {home || !bundle ? (
+          <Home
+            onNew={(tp) => {
+              setNewType(tp);
+              setDialog('new');
+            }}
+            onSettings={() => setDialog('settings')}
+          />
+        ) : (
+          <>
         {sidebarOpen && (
           <>
             <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />
@@ -78,7 +92,7 @@ export default function App() {
         )}
         <main className="main">
           <TabBar onToggleSidebar={() => setSidebarOpen((v) => !v)} />
-          {bundle ? (
+          {bundle && (
             <div className="view">
               {/* 타임라인·보드·복습은 내용이 스크롤되므로 바탕은 바깥에 고정해서 깐다 */}
               {(view === 'timeline' || view === 'board' || view === 'flashcards') && <ViewBg />}
@@ -90,25 +104,19 @@ export default function App() {
                 {view === 'flashcards' && <FlashcardView />}
               </ErrorBoundary>
             </div>
-          ) : (
-            <div className="welcome">
-              <h1>Cardboard</h1>
-              <p>생각을 카드로 펼치고, Claude와 함께 이어 가세요.</p>
-              <button className="btn primary lg" onClick={() => setDialog('new')}>
-                새 프로젝트
-              </button>
-            </div>
           )}
         </main>
+          </>
+        )}
         {showInspector && (
           <ErrorBoundary key={selectedId ?? edgeId ?? 'multi'} label="오른쪽 패널">
             <Inspector />
           </ErrorBoundary>
         )}
-        {dialog === 'new' && <NewProjectDialog onClose={() => setDialog(null)} />}
+        {dialog === 'new' && <NewProjectDialog initialType={newType} onClose={() => setDialog(null)} />}
         {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
         {dialog === 'categories' && bundle && <CategoryDialog onClose={() => setDialog(null)} />}
-        {bundle && <QuickNote />}
+        {bundle && !home && <QuickNote />}
         <DialogHost />
         {toast && <div className="toast">{toast}</div>}
       </div>

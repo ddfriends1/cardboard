@@ -5,7 +5,7 @@ import type {
 } from './types';
 import { uid, now } from './lib/id';
 import { seedCategories, PROJECT_TYPES, AI_CATEGORY_ID, DEFAULT_FIELDS } from './data/projectTypes';
-import { browserStorage, type Storage } from './storage/storage';
+import { browserStorage, type Storage, type ProjectSummary } from './storage/storage';
 import { createAppStorage } from './storage/appStorage';
 import { isApp, invoke } from './platform';
 
@@ -58,7 +58,9 @@ interface State {
   storage: Storage;
   settings: Settings;
   library: CategorySeed[];
-  projects: { id: string; name: string; type: string; updatedAt: string }[];
+  projects: ProjectSummary[];
+  /** 홈(메인) 화면을 보고 있는지 */
+  home: boolean;
   bundle: ProjectBundle | null;
   activeTabId: string | null;
   selectedId: string | null;
@@ -73,6 +75,8 @@ interface State {
   toast: string | null;
 
   init(): Promise<void>;
+  /** 홈(메인) 화면으로 */
+  goHome(): Promise<void>;
   /** 예약된 저장을 지금 바로 */
   flush(): Promise<void>;
   /** 맥 앱의 저장 폴더 경로 */
@@ -192,6 +196,7 @@ export const useApp = create<State>((set, get) => {
   const openBundle = (b: ProjectBundle) => {
     migrate(b);
     set({
+      home: false,
       bundle: b, activeTabId: b.project.tabs[0]?.id ?? null, selectedId: null, selectedEdgeId: null,
       multiSelected: [], editingId: null, view: 'canvas', tool: { kind: 'select' },
     });
@@ -224,6 +229,7 @@ export const useApp = create<State>((set, get) => {
     settings: loadSettings(),
     library: loadLibrary(),
     projects: [],
+    home: true,
     bundle: null,
     activeTabId: null,
     selectedId: null,
@@ -239,10 +245,14 @@ export const useApp = create<State>((set, get) => {
 
     async init() {
       await migrateToFiles();
+      // 앱을 켜면 홈(메인) 화면부터. 프로젝트는 홈에서 고른다.
       await refreshList();
-      const last = localStorage.getItem('cardboard.lastProject');
-      const id = get().projects.find((p) => p.id === last)?.id ?? get().projects[0]?.id;
-      if (id) await get().openProject(id);
+      set({ home: true });
+    },
+    async goHome() {
+      await get().flush();
+      set({ home: true, selectedId: null, selectedEdgeId: null, editingId: null, multiSelected: [] });
+      await refreshList();
     },
 
     setSettings(p) {
@@ -307,11 +317,7 @@ export const useApp = create<State>((set, get) => {
     async deleteProject(id) {
       await get().storage.remove(id);
       await refreshList();
-      if (get().bundle?.project.id === id) {
-        set({ bundle: null, activeTabId: null, selectedId: null });
-        const first = get().projects[0];
-        if (first) await get().openProject(first.id);
-      }
+      if (get().bundle?.project.id === id) set({ bundle: null, activeTabId: null, selectedId: null, home: true });
     },
     renameProject: (name) => mutate((b) => void (b.project.name = name)),
 

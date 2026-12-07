@@ -101,6 +101,17 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
           <>
             <div className="menu-scrim" onMouseDown={() => setProjMenu(false)} />
             <div className="menu project-menu">
+              <button
+                className="menu-item"
+                onClick={() => {
+                  setProjMenu(false);
+                  app.goHome();
+                }}
+              >
+                <Icon name="home" size={14} />
+                <span className="menu-label">홈으로</span>
+              </button>
+              <div className="menu-sep" />
               <div className="menu-label-row">프로젝트</div>
               {projects.map((p) => (
                 <button
@@ -167,7 +178,7 @@ export default function Sidebar({ onNewProject, onSettings, onCategories, onNavi
                     onClick={async () => {
                       setProjMenu(false);
                       const ok = await askConfirm(`"${bundle.project.name}" 프로젝트를 지울까요?`, {
-                        message: isApp() ? '프로젝트 폴더는 휴지통으로 옮겨집니다.' : '카드와 탭이 모두 지워지며 되돌릴 수 없습니다.',
+                        message: '휴지통으로 옮겨집니다. 30일 안에는 홈 화면 아래 휴지통에서 되돌릴 수 있어요.',
                         okLabel: '삭제',
                         danger: true,
                       });

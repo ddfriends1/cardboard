@@ -1,7 +1,7 @@
 // 맥 앱 저장소: 프로젝트마다 마크다운 폴더 하나 (기본 위치 ~/Documents/Cardboard).
 // Obsidian으로 그 폴더를 그대로 열 수 있고, iCloud Drive나 Dropbox 폴더를 저장 위치로 골라도 된다.
 import type { ProjectBundle, Project } from '../types';
-import type { Storage } from './storage';
+import { TRASH_DAYS, type Storage, type TrashItem } from './storage';
 import { bundleToFiles, filesToBundle } from './files';
 import { safeFileName } from '../lib/markdown';
 import { invoke } from '../platform';
@@ -43,7 +43,9 @@ export function createAppStorage(getRoot: () => Promise<string>): Storage & { di
     },
     async list() {
       const ps = await scan();
-      return ps.map((p) => ({ id: p.id, name: p.name, type: p.type, updatedAt: p.updatedAt })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return ps
+        .map((p) => ({ id: p.id, name: p.name, type: p.type, updatedAt: p.updatedAt, tabs: p.tabs.length, colors: p.categories.map((c) => c.color) }))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     },
     async load(id) {
       const root = await getRoot();
@@ -72,6 +74,37 @@ export function createAppStorage(getRoot: () => Promise<string>): Storage & { di
       const dir = dirs.get(id);
       if (dir) await invoke('trash_project', { root, dir });
       dirs.delete(id);
+    },
+    async listTrash() {
+      const root = await getRoot();
+      const rows = await invoke<[string, number, string][]>('list_trash', { root });
+      const out: TrashItem[] = [];
+      for (const [key, stamp, text] of rows) {
+        // 30일 넘은 것은 자동으로 완전히 삭제(맥 휴지통으로)
+        if (stamp && Date.now() / 1000 - stamp > TRASH_DAYS * 86400) {
+          await invoke('purge_project', { root, item: key });
+          continue;
+        }
+        try {
+          const p = JSON.parse(text) as Project;
+          out.push({ key, id: p.id, name: p.name, type: p.type, deletedAt: new Date(stamp * 1000).toISOString() });
+        } catch {
+          // 깨진 항목은 건너뜀
+        }
+      }
+      return out.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+    },
+    async restore(key) {
+      const root = await getRoot();
+      const dir = await invoke<string>('restore_project', { root, item: key });
+      await scan();
+      // 되돌린 폴더의 프로젝트 id
+      for (const [id, d] of dirs) if (d === dir) return id;
+      return null;
+    },
+    async purge(key) {
+      const root = await getRoot();
+      await invoke('purge_project', { root, item: key });
     },
   };
 }

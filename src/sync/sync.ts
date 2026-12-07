@@ -33,6 +33,17 @@ export function noteProjectDeleted(id: string) {
   scheduleSync(800);
 }
 
+const PENDING_RESTORE_KEY = 'cardboard.sync.pendingRestores';
+/** 휴지통에서 되돌린 프로젝트: 서버의 '지운 목록'에서 빼고 다시 올린다 */
+export function noteProjectRestored(id: string) {
+  const del: string[] = JSON.parse(localStorage.getItem(PENDING_DELETE_KEY) ?? '[]');
+  localStorage.setItem(PENDING_DELETE_KEY, JSON.stringify(del.filter((x) => x !== id)));
+  if (!currentUser()) return;
+  const list: string[] = JSON.parse(localStorage.getItem(PENDING_RESTORE_KEY) ?? '[]');
+  localStorage.setItem(PENDING_RESTORE_KEY, JSON.stringify([...new Set([...list, id])]));
+  scheduleSync(800);
+}
+
 let running: Promise<void> | null = null;
 let again = false;
 
@@ -61,6 +72,12 @@ async function run() {
 
     // 1) 지운 프로젝트 반영
     const deleted = await getDeletedProjects(uid);
+    const restored: string[] = JSON.parse(localStorage.getItem(PENDING_RESTORE_KEY) ?? '[]');
+    if (restored.length) {
+      for (const id of restored) delete deleted[id];
+      await setDeletedProjects(uid, deleted);
+      localStorage.setItem(PENDING_RESTORE_KEY, '[]');
+    }
     const pending: string[] = JSON.parse(localStorage.getItem(PENDING_DELETE_KEY) ?? '[]');
     if (pending.length) {
       for (const id of pending) {
@@ -81,7 +98,7 @@ async function run() {
       if (deleted[id]) {
         if (l) {
           await app.storage.remove(id);
-          if (useApp.getState().bundle?.project.id === id) useApp.setState({ bundle: null, activeTabId: null, selectedId: null });
+          if (useApp.getState().bundle?.project.id === id) useApp.setState({ bundle: null, activeTabId: null, selectedId: null, home: true });
           listChanged = true;
         }
         if (r) await deleteRemote(uid, id);
@@ -130,10 +147,6 @@ async function run() {
     }
     if (listChanged) {
       await useApp.getState().refreshProjects();
-      if (!useApp.getState().bundle) {
-        const first = useApp.getState().projects[0];
-        if (first) await useApp.getState().openProject(first.id);
-      }
     }
     useSync.setState({ status: 'idle', last: Date.now(), error: null });
   } catch (e) {

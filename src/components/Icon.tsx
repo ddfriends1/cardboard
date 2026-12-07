@@ -27,7 +27,14 @@ const P: Record<string, string> = {
   edit: 'M10.5 3l2.5 2.5L6 12.5H3.5V10z',
   layers: 'M8 2.5l5.5 3L8 8.5l-5.5-3z M2.5 8.5L8 11.5l5.5-3 M2.5 11L8 14l5.5-3',
   pin: 'M8 9.5V14 M5 2.5h6l-1 3.5 2 2.5H4l2-2.5z',
+  home: 'M2.5 7.5L8 3l5.5 4.5 M4 6.5v7h8v-7 M6.8 13.5v-3.5h2.4v3.5',
+  clapper: 'M2.5 6.5h11v7h-11z M2.5 6.5l1.5-3.5 9.5 0 0 3.5 M6 3l-1.5 3.5 M9.5 3L8 6.5',
+  book: 'M8 4.5c-1.5-1-3.5-1.3-5.5-1v9c2-.3 4 0 5.5 1 1.5-1 3.5-1.3 5.5-1v-9c-2-.3-4 0-5.5 1z M8 4.5v9',
+  cap: 'M8 3L1.5 6 8 9l6.5-3z M4 7.3v3.4c1.2 1 2.5 1.5 4 1.5s2.8-.5 4-1.5V7.3 M14.5 6v4',
+  flask: 'M6.5 2.5h3 M7 2.5v4L3.5 12.5a1 1 0 00.9 1.5h7.2a1 1 0 00.9-1.5L9 6.5v-4 M5 10h6',
 };
+
+export type IconName = keyof typeof P;
 
 export default function Icon({ name, size = 16, className }: { name: keyof typeof P | string; size?: number; className?: string }) {
   return (

@@ -162,7 +162,12 @@ fn rename_project_dir(root: String, from: String, to: String) -> Result<String, 
   Ok(to)
 }
 
-/// 프로젝트 삭제: 바로 지우지 않고 휴지통으로 옮긴다(실수해도 되살릴 수 있게)
+/// 앱 안의 휴지통 폴더: <저장 폴더>/.trash (점으로 시작해서 Obsidian·Finder 목록에 잘 안 보임)
+fn trash_dir(root: &str) -> PathBuf {
+  Path::new(root).join(".trash")
+}
+
+/// 프로젝트 삭제: 앱 안의 휴지통으로 옮긴다(홈 화면의 휴지통에서 되돌릴 수 있음)
 #[tauri::command]
 fn trash_project(root: String, dir: String) -> Result<(), String> {
   let src = safe_join(&root, &dir)?;
@@ -170,8 +175,51 @@ fn trash_project(root: String, dir: String) -> Result<(), String> {
     return Ok(());
   }
   let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-  let dst = home().join(".Trash").join(format!("{dir} {stamp}"));
-  std::fs::rename(&src, &dst).map_err(|e| format!("휴지통으로 옮기지 못했습니다: {e}"))
+  let t = trash_dir(&root);
+  std::fs::create_dir_all(&t).map_err(|e| e.to_string())?;
+  std::fs::rename(&src, t.join(format!("{dir}__{stamp}"))).map_err(|e| format!("휴지통으로 옮기지 못했습니다: {e}"))
+}
+
+/// 휴지통 목록: (휴지통 안 폴더 이름, 지운 시각(초), project.json 내용)
+#[tauri::command]
+fn list_trash(root: String) -> Result<Vec<(String, u64, String)>, String> {
+  let mut out = vec![];
+  if let Ok(rd) = std::fs::read_dir(trash_dir(&root)) {
+    for e in rd.flatten() {
+      let name = e.file_name().to_string_lossy().to_string();
+      let stamp = name.rsplit("__").next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+      if let Ok(text) = std::fs::read_to_string(e.path().join(".cardboard").join("project.json")) {
+        out.push((name, stamp, text));
+      }
+    }
+  }
+  Ok(out)
+}
+
+/// 휴지통에서 되돌리기: 원래 이름(겹치면 뒤에 번호)으로 저장 폴더에 되돌린다
+#[tauri::command]
+fn restore_project(root: String, item: String) -> Result<String, String> {
+  let src = trash_dir(&root).join(safe_join(".", &item)?.file_name().ok_or("잘못된 이름")?);
+  let base = item.rsplit_once("__").map(|(a, _)| a.to_string()).unwrap_or(item.clone());
+  let mut name = base.clone();
+  let mut i = 2;
+  while Path::new(&root).join(&name).exists() {
+    name = format!("{base} ({i})");
+    i += 1;
+  }
+  std::fs::rename(&src, Path::new(&root).join(&name)).map_err(|e| e.to_string())?;
+  Ok(name)
+}
+
+/// 휴지통에서 완전히 삭제: 맥의 휴지통(Finder)으로 보낸다(실수해도 마지막으로 한 번 더 되살릴 수 있게)
+#[tauri::command]
+fn purge_project(root: String, item: String) -> Result<(), String> {
+  let src = trash_dir(&root).join(safe_join(".", &item)?.file_name().ok_or("잘못된 이름")?);
+  if !src.exists() {
+    return Ok(());
+  }
+  let dst = home().join(".Trash").join(format!("Cardboard - {item}"));
+  std::fs::rename(&src, &dst).map_err(|e| e.to_string())
 }
 
 /// 내보내기 파일 쓰기(경로는 저장 창에서 사용자가 고른 곳)
@@ -301,6 +349,9 @@ pub fn run() {
       write_project,
       rename_project_dir,
       trash_project,
+      list_trash,
+      restore_project,
+      purge_project,
       write_text_file,
       write_temp_file,
       pick_folder,

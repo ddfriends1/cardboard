@@ -5,11 +5,11 @@ import { PROJECT_TYPES } from '../data/projectTypes';
 import type { ProjectType } from '../types';
 import Icon from './Icon';
 
-export default function NewProjectDialog({ onClose }: { onClose: () => void }) {
+export default function NewProjectDialog({ onClose, initialType = 'scenario' }: { onClose: () => void; initialType?: ProjectType }) {
   const createProject = useApp((s) => s.createProject);
   const library = useApp((s) => s.library);
   const [name, setName] = useState('');
-  const [type, setType] = useState<ProjectType>('scenario');
+  const [type, setType] = useState<ProjectType>(initialType);
   const [picked, setPicked] = useState<string[]>([]);
   const info = PROJECT_TYPES[type];
   const create = async () => {

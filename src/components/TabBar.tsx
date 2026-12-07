@@ -29,6 +29,9 @@ export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => voi
       <button className="icon-btn" onClick={onToggleSidebar} title="사이드바">
         <Icon name="sidebar" />
       </button>
+      <button className="icon-btn" onClick={() => useApp.getState().goHome()} title="홈">
+        <Icon name="home" />
+      </button>
       <div className="tabs">
         {bundle?.project.tabs.map((t, i) => (
           <div
