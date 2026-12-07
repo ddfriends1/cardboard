@@ -7,11 +7,11 @@ import { exportToFolder, importFromFolder, canUseFolders } from '../storage/stor
 import { exportManuscript } from '../lib/exporters';
 import type { ProjectType } from '../types';
 import Icon from './Icon';
-import { askConfirm } from './Dialogs';
+import { askConfirm } from './dialogStore';
 import { isApp, revealInFinder } from '../platform';
 import { noteProjectDeleted } from '../sync/sync';
 import AccountButton from './Account';
-import { openImport } from './ImportDialog';
+import { openImport } from '../import/openImport';
 import Select from './Select';
 
 interface Props {

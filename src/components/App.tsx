@@ -13,7 +13,8 @@ import { GraphView, TimelineView, BoardView, FlashcardView, ViewBg } from './Vie
 import QuickNote from './QuickNote';
 import Home from './Home';
 import ProjectInfoDialog from './ProjectInfoDialog';
-import ImportDialog, { type ImportInit } from './ImportDialog';
+import ImportDialog from './ImportDialog';
+import { onOpenImport, type ImportInit } from '../import/openImport';
 import type { ProjectType } from '../types';
 import ErrorBoundary from './ErrorBoundary';
 import { DialogHost } from './Dialogs';
@@ -32,11 +33,7 @@ export default function App() {
   const [newType, setNewType] = useState<ProjectType | undefined>();
   const [infoId, setInfoId] = useState<string | null>(null);
   const [importing, setImporting] = useState<ImportInit | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => setImporting((e as CustomEvent<ImportInit>).detail ?? {});
-    window.addEventListener('cardboard:import', on);
-    return () => window.removeEventListener('cardboard:import', on);
-  }, []);
+  useEffect(() => onOpenImport(setImporting), []);
   const home = useApp((s) => s.home);
   // 좁은 화면(아이폰 등)에서는 사이드바를 닫은 채로 시작한다
   const narrow = () => window.innerWidth <= 960;
@@ -143,12 +140,32 @@ export default function App() {
             <Inspector />
           </ErrorBoundary>
         )}
-        {dialog === 'new' && <NewProjectDialog initialType={newType} onClose={() => setDialog(null)} />}
-        {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
-        {dialog === 'categories' && bundle && <CategoryDialog onClose={() => setDialog(null)} />}
+        {dialog === 'new' && (
+          <ErrorBoundary label="새 프로젝트 창" onClose={() => setDialog(null)}>
+            <NewProjectDialog initialType={newType} onClose={() => setDialog(null)} />
+          </ErrorBoundary>
+        )}
+        {dialog === 'settings' && (
+          <ErrorBoundary label="설정 창" onClose={() => setDialog(null)}>
+            <SettingsDialog onClose={() => setDialog(null)} />
+          </ErrorBoundary>
+        )}
+        {dialog === 'categories' && bundle && (
+          <ErrorBoundary label="카테고리 창" onClose={() => setDialog(null)}>
+            <CategoryDialog onClose={() => setDialog(null)} />
+          </ErrorBoundary>
+        )}
         {bundle && !home && <QuickNote />}
-        {importing && bundle && !home && <ImportDialog init={importing} onClose={() => setImporting(null)} />}
-        {infoId && <ProjectInfoDialog id={infoId} onClose={() => setInfoId(null)} />}
+        {importing && bundle && !home && (
+          <ErrorBoundary label="자료 불러오기 창" onClose={() => setImporting(null)}>
+            <ImportDialog init={importing} onClose={() => setImporting(null)} />
+          </ErrorBoundary>
+        )}
+        {infoId && (
+          <ErrorBoundary label="프로젝트 정보 창" onClose={() => setInfoId(null)}>
+            <ProjectInfoDialog id={infoId} onClose={() => setInfoId(null)} />
+          </ErrorBoundary>
+        )}
         <DialogHost />
         {toast && <div className="toast">{toast}</div>}
       </div>

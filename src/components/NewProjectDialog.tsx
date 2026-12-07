@@ -4,8 +4,8 @@ import { useApp } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import type { ProjectType } from '../types';
 import Icon from './Icon';
-import { TYPE_ICON } from './Home';
-import { openImport } from './ImportDialog';
+import { TYPE_ICON } from './typeIcons';
+import { openImport } from '../import/openImport';
 import ClaudeExportHelp from './ClaudeExportHelp';
 import { ACCEPT } from '../import/sources';
 

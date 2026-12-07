@@ -5,7 +5,7 @@ import { AI_CATEGORY_ID } from '../data/projectTypes';
 import { PASTELS } from '../lib/color';
 import type { Category, CategorySeed } from '../types';
 import Icon from './Icon';
-import { askConfirm } from './Dialogs';
+import { askConfirm } from './dialogStore';
 
 const EMPTY: CategorySeed = { name: '', prefix: '', color: PASTELS[5], icon: '', fields: [] };
 

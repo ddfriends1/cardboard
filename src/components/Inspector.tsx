@@ -11,7 +11,7 @@ import { AI_CATEGORY_ID } from '../data/projectTypes';
 import type { EdgeEnd, EdgeLook } from '../types';
 import CardEditor from './CardEditor';
 import Icon from './Icon';
-import { askConfirm } from './Dialogs';
+import { askConfirm } from './dialogStore';
 import Select from './Select';
 
 export default function Inspector() {

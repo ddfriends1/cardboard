@@ -4,15 +4,15 @@ import { useApp } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import type { ProjectType } from '../types';
 import { useSync } from '../sync/sync';
-import { askConfirm } from './Dialogs';
+import { askConfirm } from './dialogStore';
 import { noteProjectDeleted, noteProjectRestored } from '../sync/sync';
 import type { TrashItem } from '../storage/storage';
 import { isApp } from '../platform';
 import { importFromFolder, canUseFolders } from '../storage/storage';
-import Icon, { type IconName } from './Icon';
+import Icon from './Icon';
+import { TYPE_ICON } from './typeIcons';
 import AccountButton from './Account';
 
-export const TYPE_ICON: Record<ProjectType, IconName> = { scenario: 'clapper', novel: 'book', study: 'cap', research: 'flask', brainstorm: 'bulb', free: 'blank' };
 const TYPE_LINE: Record<ProjectType, string> = {
   scenario: '씬 · 캐릭터 · 사건 · 플롯',
   novel: '장면 · 캐릭터 · 세계관',

@@ -26,8 +26,8 @@ import CardNode, { type CardNodeType } from './CardNode';
 import ThemedEdge, { type ThemedEdgeType } from './ThemedEdge';
 import Icon from './Icon';
 import { askClaude } from '../claude/claude';
-import { askConfirm } from './Dialogs';
-import { openImport } from './ImportDialog';
+import { askConfirm } from './dialogStore';
+import { openImport } from '../import/openImport';
 import { isApp, invoke } from '../platform';
 import { PASTELS } from '../lib/color';
 

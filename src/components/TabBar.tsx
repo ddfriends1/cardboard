@@ -5,7 +5,7 @@ import { useApp, hasFlashcards, type View } from '../store';
 import { THEMES } from '../data/themes';
 import ThemeBackground from './ThemeBackground';
 import Icon from './Icon';
-import { askConfirm } from './Dialogs';
+import { askConfirm } from './dialogStore';
 
 export default function TabBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const bundle = useApp((s) => s.bundle);

@@ -9,24 +9,10 @@ import type { ClaudeConversation } from '../import/extract';
 import { isApp } from '../platform';
 import Icon from './Icon';
 import Select from './Select';
+import type { ImportInit } from '../import/openImport';
 import ClaudeExportHelp from './ClaudeExportHelp';
 
 type Tab = 'file' | 'link' | 'paste';
-
-/** 불러오기 창을 열 때 미리 채워 둘 값 (auto = 열자마자 바로 정리 시작) */
-export interface ImportInit {
-  file?: File;
-  url?: string;
-  text?: string;
-  textName?: string;
-  auto?: boolean;
-}
-
-/** 어디서든 불러오기 창 열기(파일을 끌어다 놓았으면 그 파일과 함께) */
-export function openImport(init?: File | ImportInit) {
-  const detail: ImportInit = init instanceof File ? { file: init } : (init ?? {});
-  window.dispatchEvent(new CustomEvent('cardboard:import', { detail }));
-}
 
 const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: 'auto', label: '카드로 나누기', hint: '분량에 맞게' },
@@ -43,7 +29,7 @@ export default function ImportDialog({ init = {}, onClose }: { init?: ImportInit
   const [url, setUrl] = useState(init.url ?? '');
   const [paste, setPaste] = useState(init.text ?? '');
   const [pasteName, setPasteName] = useState(init.textName ?? '');
-  const [file, setFile] = useState<File | null>(init.file ?? null);
+  const [file, setFile] = useState<File | null>(init.file instanceof File ? init.file : null);
   const [convs, setConvs] = useState<ClaudeConversation[] | null>(null);
   const [convPick, setConvPick] = useState<string | null>(null);
   const [convQ, setConvQ] = useState('');
@@ -58,7 +44,7 @@ export default function ImportDialog({ init = {}, onClose }: { init?: ImportInit
   useEffect(() => {
     setConvs(null);
     setConvPick(null);
-    if (!file || !file.name.toLowerCase().endsWith('.json')) return;
+    if (!file?.name?.toLowerCase().endsWith('.json')) return;
     fileToSource(file)
       .then((r) => 'conversations' in r && setConvs(r.conversations))
       .catch(() => {});
@@ -98,7 +84,7 @@ export default function ImportDialog({ init = {}, onClose }: { init?: ImportInit
   const autoRan = useRef(false);
   useEffect(() => {
     if (!init.auto || autoRan.current) return;
-    if (init.file?.name.toLowerCase().endsWith('.json')) return; // 대화 목록에서 먼저 고르기
+    if (init.file?.name?.toLowerCase().endsWith('.json')) return; // 대화 목록에서 먼저 고르기
     autoRan.current = true;
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
