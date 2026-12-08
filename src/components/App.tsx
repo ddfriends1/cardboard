@@ -31,6 +31,7 @@ export default function App() {
   const selectedId = useApp((s) => s.selectedId);
   const edgeId = useApp((s) => s.selectedEdgeId);
   const multiCount = useApp((s) => s.multiSelected.length);
+  const edgeCount = useApp((s) => s.multiEdges.length);
   const [dialog, setDialog] = useState<'new' | 'settings' | 'categories' | null>(null);
   const [newType, setNewType] = useState<ProjectType | undefined>();
   const [infoId, setInfoId] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export default function App() {
     r.style.colorScheme = theme.dark ? 'dark' : 'light';
   }, [theme, settings.fontFamily, settings.fontSize]);
 
-  const showInspector = !home && bundle && view === 'canvas' && (selectedId || edgeId || multiCount > 1);
+  const showInspector = !home && bundle && view === 'canvas' && (selectedId || edgeId || multiCount > 1 || edgeCount > 1);
 
   return (
     <ReactFlowProvider>

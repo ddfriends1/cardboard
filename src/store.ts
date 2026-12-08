@@ -142,6 +142,9 @@ interface State {
   select(id: string | null): void;
   selectEdge(id: string | null): void;
   setMultiSelected(ids: string[]): void;
+  /** 여러 선 선택 (모두 선택 등) */
+  multiEdges: string[];
+  setMultiEdges(ids: string[]): void;
   setEditing(id: string | null): void;
   focusCard(id: string): void;
   setStreaming(id: string, on: boolean): void;
@@ -236,7 +239,7 @@ export const useApp = create<State>((set, get) => {
     set({
       home: false,
       bundle: b, activeTabId: b.project.tabs[0]?.id ?? null, selectedId: null, selectedEdgeId: null,
-      multiSelected: [], editingId: null, view: 'canvas', tool: { kind: 'select' },
+      multiSelected: [], multiEdges: [], editingId: null, view: 'canvas', tool: { kind: 'select' },
     });
     localStorage.setItem('cardboard.lastProject', b.project.id);
   };
@@ -275,6 +278,7 @@ export const useApp = create<State>((set, get) => {
     selectedId: null,
     selectedEdgeId: null,
     multiSelected: [],
+    multiEdges: [],
     editingId: null,
     tool: { kind: 'select' },
     view: 'canvas',
@@ -291,7 +295,7 @@ export const useApp = create<State>((set, get) => {
     },
     async goHome() {
       await get().flush();
-      set({ home: true, selectedId: null, selectedEdgeId: null, editingId: null, multiSelected: [] });
+      set({ home: true, selectedId: null, selectedEdgeId: null, editingId: null, multiSelected: [], multiEdges: [] });
       await refreshList();
     },
 
@@ -435,7 +439,7 @@ export const useApp = create<State>((set, get) => {
         const [t] = b.project.tabs.splice(from, 1);
         b.project.tabs.splice(to, 0, t);
       }),
-    setActiveTab: (id) => set({ activeTabId: id, selectedId: null, selectedEdgeId: null, multiSelected: [], editingId: null, view: 'canvas' }),
+    setActiveTab: (id) => set({ activeTabId: id, selectedId: null, selectedEdgeId: null, multiSelected: [], multiEdges: [], editingId: null, view: 'canvas' }),
 
     createCard({ categoryId, x, y, tabId, patch }) {
       const id = uid('c');
@@ -674,7 +678,12 @@ export const useApp = create<State>((set, get) => {
     },
     selectEdge: (id) => {
       if (id === get().selectedEdgeId && (!id || get().selectedId === null)) return;
-      set({ selectedEdgeId: id, ...(id ? { selectedId: null, multiSelected: [] } : {}) });
+      set({ selectedEdgeId: id, ...(id ? { selectedId: null, multiSelected: [], multiEdges: [] } : {}) });
+    },
+    setMultiEdges: (ids) => {
+      const cur = get().multiEdges;
+      if (cur.length === ids.length && cur.every((x, i) => x === ids[i])) return;
+      set({ multiEdges: ids });
     },
     setMultiSelected: (ids) => {
       // 같은 목록이면 상태를 바꾸지 않는다(불필요한 다시 그리기·무한 갱신 방지)

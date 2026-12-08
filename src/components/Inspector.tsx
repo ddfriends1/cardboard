@@ -21,9 +21,11 @@ export default function Inspector() {
   const multi = useApp((s) => s.multiSelected);
   const selectedId = useApp((s) => s.selectedId);
   const edgeId = useApp((s) => s.selectedEdgeId);
+  const multiEdges = useApp((s) => s.multiEdges);
   let panel: React.ReactNode = null;
   if (edgeId) panel = <EdgePanel key={edgeId} id={edgeId} />;
   else if (multi.length > 1) panel = <BatchPanel ids={multi} />;
+  else if (multiEdges.length > 1) panel = <MultiEdgePanel ids={multiEdges} />;
   else if (selectedId) panel = <CardPanel key={selectedId} id={selectedId} />;
   if (!panel) return null;
   return (
@@ -537,6 +539,7 @@ function BatchPanel({ ids }: { ids: string[] }) {
             </span>
           ))}
         </div>
+        <EdgeCountNote />
         <button className="btn" onClick={() => openLinkFinder(ids)} title="고른 카드들 사이의 관계를 Claude가 찾아 선으로 제안합니다">
           <Icon name="link" size={14} /> 연결 찾기
         </button>
@@ -557,6 +560,90 @@ function BatchPanel({ ids }: { ids: string[] }) {
           </button>
         </div>
       </div>
+    </aside>
+  );
+}
+
+/** 카드와 함께 선도 골라져 있으면 알려 준다 */
+function EdgeCountNote() {
+  const n = useApp((s) => s.multiEdges.length);
+  return n ? <div className="hint">연결선 {n}개도 선택됨 (⌫: 선 삭제, 카드는 캔버스에서 치움)</div> : null;
+}
+
+/** 여러 선을 한꺼번에: 경로 · 두께 · 선 종류 · 끝 모양 · 삭제 */
+function MultiEdgePanel({ ids }: { ids: string[] }) {
+  const tabId = useApp((s) => s.activeTabId)!;
+  const bundle = useApp((s) => s.bundle)!;
+  const defaults = useApp((s) => s.settings.edgeDefaults);
+  const app = useApp.getState();
+  const edges = bundle.canvases[tabId]?.edges.filter((e) => ids.includes(e.id)) ?? [];
+  if (!edges.length) return null;
+  const looks = edges.map((e) => ({ ...defaults[e.kind], ...e.look }));
+  /** 모두 같으면 그 값, 아니면 없음 */
+  const same = <K extends keyof EdgeLook>(k: K) => (looks.every((l) => l[k] === looks[0][k]) ? looks[0][k] : undefined);
+  const set = (p: Partial<EdgeLook>) => edges.forEach((e) => app.updateEdge(tabId, e.id, p));
+  return (
+    <aside className="inspector">
+      <header className="ins-head">
+        <span className="ins-head-title">연결선 {edges.length}개 선택됨</span>
+        <button className="icon-btn" onClick={() => app.setMultiEdges([])} title="닫기">
+          <Icon name="x" />
+        </button>
+      </header>
+      <div className="ins-scroll">
+        <div className="field">
+          <div className="label">경로</div>
+          <div className="seg full">
+            {(['auto', 'curve', 'straight', 'step'] as const).map((p) => (
+              <button key={p} className={same('path') === p ? 'on' : ''} onClick={() => set({ path: p })}>
+                {{ auto: '테마 기본', curve: '곡선', straight: '직선', step: '직각' }[p]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <div className="label">
+            두께 <span className="mono">{same('width') ? `${same('width')}px` : '여러 값'}</span>
+          </div>
+          <input type="range" min={0.5} max={6} step={0.5} value={same('width') ?? 1.5} onChange={(e) => set({ width: Number(e.target.value) })} />
+        </div>
+        <div className="field">
+          <div className="label">선 종류</div>
+          <div className="seg full">
+            {(['solid', 'dashed', 'dotted'] as const).map((d) => (
+              <button key={d} className={same('dash') === d ? 'on' : ''} onClick={() => set({ dash: d })}>
+                {{ solid: '실선', dashed: '파선', dotted: '점선' }[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+        {(['start', 'end'] as const).map((side) => (
+          <div className="field" key={side}>
+            <div className="label">{side === 'start' ? '시작 끝' : '도착 끝'}</div>
+            <div className="seg full">
+              {ENDS.map((o) => (
+                <button key={o.id} title={o.label} className={same(side) === o.id ? 'on' : ''} onClick={() => set({ [side]: o.id })}>
+                  <EndPreview kind={o.id} flip={side === 'start'} />
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <button className="btn ghost left" onClick={() => edges.forEach((e) => (app.updateEdge(tabId, e.id, undefined), app.setEdgeGeometry(tabId, e.id, { ends: undefined, bend: undefined })))}>
+          모양·위치를 기본으로
+        </button>
+      </div>
+      <footer className="ins-foot">
+        <button
+          className="btn ghost danger"
+          onClick={() => {
+            edges.forEach((e) => app.removeEdge(tabId, e.id));
+            app.setMultiEdges([]);
+          }}
+        >
+          <Icon name="trash" size={14} /> 선 {edges.length}개 삭제
+        </button>
+      </footer>
     </aside>
   );
 }

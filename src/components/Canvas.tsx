@@ -195,7 +195,7 @@ const isTyping = () => {
 type Ctx = { x: number; y: number; flow: { x: number; y: number }; kind: 'cards' | 'pane' | 'edge'; ids?: string[]; id?: string } | null;
 
 /** 오른쪽 클릭 메뉴: 카드(여러 장이면 모두에 적용) · 빈 곳 · 선 */
-function ContextMenu({ ctx, onClose, onInsert, onShortcut }: { ctx: NonNullable<Ctx>; onClose: () => void; onInsert: (flow: { x: number; y: number }, screen: { x: number; y: number }) => void; onShortcut: (flow: { x: number; y: number }) => void }) {
+function ContextMenu({ ctx, onClose, onInsert, onShortcut, onSelectAll }: { ctx: NonNullable<Ctx>; onSelectAll: (what: 'all' | 'cards' | 'edges') => void; onClose: () => void; onInsert: (flow: { x: number; y: number }, screen: { x: number; y: number }) => void; onShortcut: (flow: { x: number; y: number }) => void }) {
   const app = useApp.getState();
   const bundle = useApp((s) => s.bundle)!;
   const tabId = useApp((s) => s.activeTabId)!;
@@ -266,6 +266,10 @@ function ContextMenu({ ctx, onClose, onInsert, onShortcut }: { ctx: NonNullable<
             {item('frame', '묶음 상자 추가', () => app.addGroup(tabId, { title: '', x: ctx.flow.x, y: ctx.flow.y, w: 640, h: 420, color: '#DDD7F4' }), '', 'F')}
             {item('link', '바로가기 추가', () => onShortcut(ctx.flow))}
             {item('upload', '자료 불러오기', () => openImport())}
+            <div className="menu-sep" />
+            {item('check', '모두 선택', () => onSelectAll('all'), '', '⌘A')}
+            {item('layers', '모든 카드 선택', () => onSelectAll('cards'))}
+            {item('link', '모든 연결선 선택', () => onSelectAll('edges'))}
           </>
         )}
         {ctx.kind === 'edge' && ctx.id && (
@@ -293,6 +297,7 @@ export default function Canvas() {
   const tabId = useApp((s) => s.activeTabId)!;
   const selectedId = useApp((s) => s.selectedId);
   const selectedEdgeId = useApp((s) => s.selectedEdgeId);
+  const multiEdges = useApp((s) => s.multiEdges);
   const focus = useApp((s) => s.focus);
   const tool = useApp((s) => s.tool);
   const theme = useApp((s) => getTheme(s.settings.themeId));
@@ -357,9 +362,9 @@ export default function Canvas() {
       canvas.edges
         .filter((e) => placed.has(e.source) && placed.has(e.target))
         .map((e) => ({
-          id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId, data: { kind: e.kind, look: e.look, ends: e.ends, bend: e.bend },
+          id: e.id, source: e.source, target: e.target, type: 'themed', selected: e.id === selectedEdgeId || multiEdges.includes(e.id), data: { kind: e.kind, look: e.look, ends: e.ends, bend: e.bend },
         })),
-    [canvas.edges, selectedEdgeId, placed],
+    [canvas.edges, selectedEdgeId, multiEdges, placed],
   );
 
   useEffect(() => {
@@ -427,6 +432,37 @@ export default function Canvas() {
       }
     };
   }, []);
+
+  // 모두 선택: all = 카드+선, cards = 카드만, edges = 선만 (지금 캔버스에 보이는 것)
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+  const selectAll = useCallback(
+    (what: 'all' | 'cards' | 'edges') => {
+      const withCards = what !== 'edges';
+      const next = nodesRef.current.map((n) => ({ ...n, selected: withCards && n.type === 'card' }));
+      nodesRef.current = next;
+      setNodes(next);
+      const cardIds = next.filter((n) => n.selected).map((n) => n.id);
+      const edgeIds = what === 'cards' ? [] : edgesRef.current.map((e) => e.id);
+      app.setEditing(null);
+      app.select(cardIds.length === 1 ? cardIds[0] : null);
+      app.selectEdge(null);
+      app.setMultiSelected(cardIds);
+      if (!cardIds.length && edgeIds.length === 1) app.selectEdge(edgeIds[0]);
+      else app.setMultiEdges(edgeIds);
+    },
+    [app],
+  );
+  useEffect(() => {
+    const onAll = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.code !== 'KeyA') return;
+      if (isTyping() || document.querySelector('.modal-bg')) return;
+      e.preventDefault();
+      selectAll('all');
+    };
+    window.addEventListener('keydown', onAll);
+    return () => window.removeEventListener('keydown', onAll);
+  }, [selectAll]);
 
   // 단축키: V 선택, H 손, F 묶음, 1~9 카드 종류, Esc 취소
   useEffect(() => {
@@ -516,8 +552,10 @@ export default function Canvas() {
     (changes: EdgeChange<ThemedEdgeType>[]) => {
       for (const c of changes) {
         if (c.type === 'select') {
+          const st = useApp.getState();
           if (c.selected) app.selectEdge(c.id);
-          else if (useApp.getState().selectedEdgeId === c.id) app.selectEdge(null);
+          else if (st.selectedEdgeId === c.id) app.selectEdge(null);
+          else if (st.multiEdges.includes(c.id)) app.setMultiEdges(st.multiEdges.filter((x) => x !== c.id));
         }
         if (c.type === 'remove') app.removeEdge(tabId, c.id);
       }
@@ -554,7 +592,7 @@ export default function Canvas() {
   const openCtx = (e: React.MouseEvent | MouseEvent, kind: 'card' | 'pane' | 'edge', id?: string, many?: string[]) => {
     e.preventDefault();
     // 메뉴는 화면 맨 위층에 띄우므로 화면 좌표 그대로, 화면 밖으로 나가지 않게만 조정
-    const h = kind === 'card' ? 320 : 110;
+    const h = kind === 'card' ? 320 : kind === 'pane' ? 270 : 110;
     const pos = {
       x: Math.min(e.clientX, window.innerWidth - 236),
       y: e.clientY + h > window.innerHeight ? Math.max(8, e.clientY - h) : e.clientY,
@@ -705,6 +743,7 @@ export default function Canvas() {
       {ctx && (
         <ContextMenu
           onShortcut={setShortcutAt}
+          onSelectAll={selectAll}
           ctx={ctx}
           onClose={() => setCtx(null)}
           onInsert={(flow, screen) => {
