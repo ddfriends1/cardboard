@@ -28,6 +28,8 @@ function ThemedEdge({ id, source, target, data, selected }: EdgeProps<ThemedEdge
   const theme = useApp((s) => getTheme(s.settings.themeId));
   const defaults = useApp((s) => s.settings.edgeDefaults);
   const tabId = useApp((s) => s.activeTabId);
+  // 손잡이는 선 하나만 골랐을 때만(여러 선을 고르면 화면이 손잡이로 뒤덮인다)
+  const single = useApp((s) => s.selectedEdgeId === id);
   const { screenToFlowPosition } = useReactFlow();
   const sn = useInternalNode(source);
   const tn = useInternalNode(target);
@@ -164,7 +166,7 @@ function ThemedEdge({ id, source, target, data, selected }: EdgeProps<ThemedEdge
         {endHead && <path d={endHead.d} fill={endHead.fill ? color : 'none'} stroke={endHead.fill ? 'none' : color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />}
         {startHead && <path d={startHead.d} fill={startHead.fill ? color : 'none'} stroke={startHead.fill ? 'none' : color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />}
       </g>
-      {selected && (
+      {selected && single && (
         <EdgeLabelRenderer>
           {grip('s', s, '끌어서 선 시작 위치 옮기기 · 두 번 누르면 자동')}
           {grip('t', t, '끌어서 선 끝 위치 옮기기 · 두 번 누르면 자동')}
