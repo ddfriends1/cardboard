@@ -4,7 +4,8 @@ import type { BetaMessageParam, BetaContentBlockParam } from '@anthropic-ai/sdk/
 import { useApp, CARD_W } from '../store';
 import { uid } from '../lib/id';
 import { AI_CATEGORY_ID } from '../data/projectTypes';
-import { systemPrompt, tabContext, threadChain, parseAnswer } from './context';
+import { systemPrompt, tabContext, fullTabContext, threadChain, parseAnswer } from './context';
+import { runClaudeCli } from './cli';
 import type { ProjectBundle } from '../types';
 
 const GAP_X = 90;
@@ -29,7 +30,8 @@ function cardAsTurnText(b: ProjectBundle, id: string, withDetail = false): strin
 /** API 요청용 대화 목록: 첫 사용자 메시지 앞에 탭 전체 내용(캐시 대상)을 붙인다 */
 function buildMessages(b: ProjectBundle, tabId: string, sourceIds: string[], instruction?: string) {
   const inTurns = new Set(sourceIds.length === 1 ? threadChain(b, sourceIds[0]).map((c) => c.id) : sourceIds);
-  const { text: ctx, trimmed } = tabContext(b, tabId, sourceIds, inTurns);
+  const { text: ctx, trimmed } =
+    useApp.getState().settings.contextScope === 'full' ? fullTabContext(b, tabId, inTurns) : tabContext(b, tabId, sourceIds, inTurns);
   const turns: { role: 'user' | 'assistant'; text: string }[] = [];
 
   if (sourceIds.length === 1) {
@@ -69,15 +71,13 @@ function buildMessages(b: ProjectBundle, tabId: string, sourceIds: string[], ins
 
 /** 구독 방식: 맥 앱(Tauri)에서 claude 명령을 실행. 브라우저에서는 쓸 수 없다. */
 async function runCli(system: string, messages: BetaMessageParam[], onText: (t: string) => void): Promise<string> {
-  const tauri = (window as unknown as { __TAURI_INTERNALS__?: { invoke: (cmd: string, args: unknown) => Promise<string> } }).__TAURI_INTERNALS__;
-  if (!tauri) throw new Error('Claude 구독은 맥 앱 전용입니다. 설정에서 API 키를 사용하세요.');
   const prompt = messages
     .map((m) => {
       const text = typeof m.content === 'string' ? m.content : (m.content ?? []).map((c) => ('text' in c ? c.text : '')).join('\n\n');
       return `${m.role === 'user' ? '사용자' : 'Claude'}:\n${text}`;
     })
     .join('\n\n');
-  const out = await tauri.invoke('claude_cli', { system, prompt });
+  const out = await runClaudeCli(system, prompt);
   onText(out);
   return out;
 }

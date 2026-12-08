@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { useApp } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
-import { isApp, invoke } from '../platform';
+import { runClaudeCli } from './cli';
 import { cardBrief } from './context';
 
 export interface FoundLink {
@@ -35,8 +35,7 @@ from→to는 흐름 방향입니다. why는 한 줄(25자 안팎)로 왜 이어�
   const s = app.settings;
   let raw: string;
   if (s.mode === 'cli') {
-    if (!isApp()) throw new Error('Claude 구독은 맥 앱 전용입니다. 설정에서 API 키를 사용하세요.');
-    raw = await invoke<string>('claude_cli', { system, prompt });
+    raw = await runClaudeCli(system, prompt);
   } else {
     if (!s.apiKey.trim()) throw new Error('설정에서 API 키를 입력하세요');
     const client = new Anthropic({ apiKey: s.apiKey.trim(), dangerouslyAllowBrowser: true });

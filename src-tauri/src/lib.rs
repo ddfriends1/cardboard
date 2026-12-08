@@ -21,7 +21,7 @@ fn find_claude() -> Option<PathBuf> {
 /// 토큰 아끼기: Claude Code의 개인 설정(MCP 서버·스킬·CLAUDE.md·자동 메모리·플러그인)을 싣지 않는다.
 /// 이것들이 실리면 카드 한 장 보낼 때마다 수십만 토큰이 붙는다. 로그인과 사용자가 고른 모델은 그대로다.
 /// 빈 폴더에서 실행해 주변의 CLAUDE.md도 읽지 않게 한다.
-fn lean_claude(bin: PathBuf) -> Command {
+fn lean_claude(bin: PathBuf, model: Option<String>) -> Command {
   let wd = std::env::temp_dir().join("cardboard-claude");
   let _ = std::fs::create_dir_all(&wd);
   let mut c = Command::new(bin);
@@ -32,16 +32,26 @@ fn lean_claude(bin: PathBuf) -> Command {
     }
   }
   c.current_dir(wd).args(["-p", "--output-format", "text", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
+  if let Some(m) = model.filter(|m| !m.is_empty()) {
+    c.args(["--model", &m]);
+  }
   c
+}
+
+/// 실패 이유를 사람이 알아볼 수 있게 (claude는 오류를 stdout에 적기도 한다)
+fn cli_error(out: &std::process::Output) -> String {
+  let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+  let msg = if err.is_empty() { String::from_utf8_lossy(&out.stdout).trim().to_string() } else { err };
+  format!("Claude 구독 호출 실패: {}", msg.chars().take(300).collect::<String>())
 }
 
 /// Claude 구독 방식: `claude -p`에 대화 내용을 넘기고 답을 받는다.
 /// 도구는 모두 끄고(--tools ""), 앱이 만든 시스템 지시문만 쓴다.
 #[tauri::command]
-async fn claude_cli(system: String, prompt: String) -> Result<String, String> {
+async fn claude_cli(system: String, prompt: String, model: Option<String>) -> Result<String, String> {
   tauri::async_runtime::spawn_blocking(move || {
     let bin = find_claude().ok_or("이 맥에서 claude 명령을 찾지 못했습니다. Claude Code를 설치하고 한 번 로그인해 주세요.")?;
-    let mut child = lean_claude(bin)
+    let mut child = lean_claude(bin, model)
       .args(["--tools", "", "--system-prompt", &system])
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
@@ -58,8 +68,7 @@ async fn claude_cli(system: String, prompt: String) -> Result<String, String> {
     if out.status.success() {
       Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
-      let err = String::from_utf8_lossy(&out.stderr);
-      Err(format!("claude 명령 오류: {}", err.trim()))
+      Err(cli_error(&out))
     }
   })
   .await
@@ -293,6 +302,45 @@ fn open_external(target: String, reveal: bool) -> Result<(), String> {
   Ok(())
 }
 
+/// 바로가기 열기: 링크는 기본 브라우저, 파일·폴더는 기본 앱.
+/// 실행 파일·설치 파일은 열면 코드가 실행되므로 열지 않고 Finder에서 보여 주기만 한다. 반환값 true = 보여 주기만 함.
+#[tauri::command]
+fn open_shortcut(kind: String, target: String) -> Result<bool, String> {
+  if kind == "url" {
+    let lower = target.to_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")) {
+      return Err("http(s) 주소만 열 수 있습니다".into());
+    }
+    Command::new("open").arg(&target).spawn().map_err(|e| e.to_string())?;
+    return Ok(false);
+  }
+  let p = Path::new(&target);
+  if !p.is_absolute() || !p.exists() {
+    return Err("이 맥에서 파일을 찾을 수 없습니다(옮겼거나 다른 기기의 파일)".into());
+  }
+  let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+  let runnable = ["app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "scpt", "applescript", "pkg", "mpkg", "dmg", "jar", "py", "rb", "pl"];
+  let executable_bit = {
+    use std::os::unix::fs::PermissionsExt;
+    p.is_file() && ext.is_empty() && p.metadata().map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+  };
+  let reveal = runnable.contains(&ext.as_str()) || executable_bit;
+  let mut cmd = Command::new("open");
+  if reveal {
+    cmd.arg("-R");
+  }
+  cmd.arg(&target).spawn().map_err(|e| e.to_string())?;
+  Ok(reveal)
+}
+
+/// 맥 기본 "파일 고르기" 창
+#[tauri::command]
+async fn pick_file(prompt: String) -> Result<Option<String>, String> {
+  tauri::async_runtime::spawn_blocking(move || osascript(&format!("POSIX path of (choose file with prompt \"{}\")", esc(&prompt))))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Google 로그인: 브라우저에서 로그인한 뒤 돌아오는 주소(http://127.0.0.1:포트)를 기다렸다가
 /// 주소 뒤의 토큰 정보를 돌려준다. (토큰은 주소의 # 뒤에 있어 페이지의 스크립트가 다시 보내 준다)
 #[tauri::command]
@@ -394,11 +442,11 @@ fn write_temp_b64(name: String, b64: String) -> Result<String, String> {
 
 /// 구독 방식으로 파일(PDF 등)을 읽고 답하게 하기: 읽기 도구만 허용
 #[tauri::command]
-async fn claude_cli_file(system: String, prompt: String, file: String) -> Result<String, String> {
+async fn claude_cli_file(system: String, prompt: String, file: String, model: Option<String>) -> Result<String, String> {
   tauri::async_runtime::spawn_blocking(move || {
     let bin = find_claude().ok_or("이 맥에서 claude 명령을 찾지 못했습니다. Claude Code를 설치하고 한 번 로그인해 주세요.")?;
     let dir = Path::new(&file).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    let mut child = lean_claude(bin)
+    let mut child = lean_claude(bin, model)
       .args(["--tools", "Read", "--allowedTools", "Read", "--add-dir", &dir, "--system-prompt", &system])
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
@@ -410,7 +458,7 @@ async fn claude_cli_file(system: String, prompt: String, file: String) -> Result
     if out.status.success() {
       Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
-      Err(format!("claude 명령 오류: {}", String::from_utf8_lossy(&out.stderr).trim()))
+      Err(cli_error(&out))
     }
   })
   .await
@@ -577,7 +625,9 @@ pub fn run() {
       set_space_pan,
       fetch_url,
       write_temp_b64,
-      claude_cli_file
+      claude_cli_file,
+      open_shortcut,
+      pick_file
     ])
     .run(tauri::generate_context!())
     .expect("앱을 시작하지 못했습니다");

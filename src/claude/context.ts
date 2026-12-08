@@ -7,6 +7,8 @@ import { categoryOf } from '../store';
 /** 토큰 아끼기: 연결된 카드 한 장 최대 글자 수, 나머지 카드 목록 최대 글자 수 */
 const MAX_NEIGHBOR_CHARS = 700;
 const MAX_LIST_CHARS = 8_000;
+/** '탭 전체' 방식의 상한 */
+const MAX_FULL_CHARS = 300_000;
 const TRIMMED_BODY = 300;
 
 export function systemPrompt(b: ProjectBundle): string {
@@ -28,6 +30,12 @@ ${b.project.description ? `프로젝트 설명: ${b.project.description}\n` : ''
 사용자의 언어(대개 한국어)로 답합니다. 작품·연구의 주인은 사용자이므로, 의견은 제안으로 말하고 사용자의 설정을 존중합니다.`;
 }
 
+/** 바로가기는 링크 주소만(파일은 이 컴퓨터의 경로를 빼고 이름만) */
+function shortcutLine(c: Card): string {
+  if (!c.shortcut) return '';
+  return c.shortcut.kind === 'url' ? `바로가기: ${c.shortcut.target}` : `바로가기 파일: ${c.shortcut.target.replace(/\/$/, '').split('/').pop()}`;
+}
+
 function cardText(b: ProjectBundle, c: Card, trimmed: boolean): string {
   const cat = categoryOf(b, c);
   const fields = Object.entries(c.fields)
@@ -37,7 +45,7 @@ function cardText(b: ProjectBundle, c: Card, trimmed: boolean): string {
   let body = c.body.trim();
   if (trimmed && body.length > TRIMMED_BODY) body = body.slice(0, TRIMMED_BODY) + ' …(줄임)';
   const who = c.author === 'claude' ? ' · Claude 답변' : '';
-  return [`[${c.index}] (${cat.name}${who}) ${c.title}`, fields, c.source ? `출처: ${c.source}` : '', body]
+  return [`[${c.index}] (${cat.name}${who}) ${c.title}`, fields, c.source ? `출처: ${c.source}` : '', shortcutLine(c), body]
     .filter(Boolean)
     .join('\n');
 }
@@ -95,6 +103,34 @@ export function tabContext(b: ProjectBundle, tabId: string, focus: string[], ski
     .filter(Boolean)
     .join('\n\n');
   return { text, trimmed };
+}
+
+/** '탭 전체' 방식: 이 탭의 모든 카드 내용 + 탭 밖의 [[링크]] 카드. 너무 길면 오래된 것부터 줄인다. */
+export function fullTabContext(b: ProjectBundle, tabId: string, skip: Set<string>): { text: string; trimmed: boolean } {
+  const tab = b.project.tabs.find((t) => t.id === tabId);
+  const usable = (c: Card | undefined): c is Card => !!c && !skip.has(c.id) && !(c.author === 'claude' && !c.title && !c.body);
+  const onTab = (b.canvases[tabId]?.placements ?? []).map((p) => b.cards[p.cardId]).filter(usable);
+  const onTabIds = new Set((b.canvases[tabId]?.placements ?? []).map((p) => p.cardId));
+  const linkedIds = new Set<string>();
+  for (const c of onTab) for (const id of outgoingLinks(c, b.cards)) if (!onTabIds.has(id)) linkedIds.add(id);
+  const linked = [...linkedIds].map((id) => b.cards[id]).filter(usable);
+  const ordered = [...onTab].sort((a, c) => a.createdAt.localeCompare(c.createdAt));
+  const build = (trimCount: number) =>
+    [
+      `## 현재 탭 "${tab?.name ?? ''}"의 카드 (${onTab.length}장, 오래된 순)${tab?.description ? `\n탭 설명: ${tab.description}` : ''}`,
+      ...ordered.map((c, i) => cardText(b, c, i < trimCount)),
+      linked.length ? '## 탭 밖에 있지만 링크된 카드' : '',
+      ...linked.map((c) => cardText(b, c, true)),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  let trimCount = 0;
+  let text = build(0);
+  while (text.length > MAX_FULL_CHARS && trimCount < ordered.length) {
+    trimCount = Math.min(ordered.length, trimCount + Math.max(5, Math.ceil(ordered.length / 10)));
+    text = build(trimCount);
+  }
+  return { text, trimmed: trimCount > 0 };
 }
 
 /** 이 카드에서 parentId를 따라 올라가며 대화 줄기를 오래된 순으로 */

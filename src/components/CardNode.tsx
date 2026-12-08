@@ -3,6 +3,8 @@ import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import { Handle, NodeResizer, Position, useStore as useFlowStore, type NodeProps, type Node } from '@xyflow/react';
 import { useApp, categoryOf, tabsOfCard } from '../store';
 import { resolveRef } from '../lib/links';
+import { openShortcut, shortcutName } from '../lib/shortcut';
+import Icon from './Icon';
 import type { Card } from '../types';
 import { getTheme } from '../data/themes';
 import { textColorFor } from '../lib/color';
@@ -189,10 +191,26 @@ function CardNode({ data, selected, height }: NodeProps<CardNodeType>) {
                 </dl>
               )}
               {preview && <BodyPreview text={preview} cards={bundle.cards} clamp={!data.h} />}
-              {!card.title && !preview && !fields.length && <div className="card-empty">더블클릭해서 쓰기</div>}
+              {!card.title && !preview && !fields.length && !card.shortcut && <div className="card-empty">더블클릭해서 쓰기</div>}
             </>
           )}
         </>
+      )}
+
+      {card.shortcut && !editing && (
+        <button
+          className="card-shortcut nodrag"
+          title={card.shortcut.target}
+          onClick={(e) => {
+            e.stopPropagation();
+            openShortcut(card.shortcut!);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <Icon name={card.shortcut.kind === 'url' ? 'link' : 'doc'} size={13} />
+          <span>{shortcutName(card.shortcut)}</span>
+          <b>열기</b>
+        </button>
       )}
 
       {!far && (card.fullAnswer || error || otherTabs.length > 0) && (

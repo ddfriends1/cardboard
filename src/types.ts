@@ -44,6 +44,11 @@ export interface CardSuggestion {
   note: string;
 }
 
+export interface Shortcut {
+  kind: 'url' | 'file';
+  target: string;
+}
+
 export interface Card {
   id: string;
   /** 사람이 읽는 고유 색인 (예: CH-012). 한 번 붙으면 바뀌지 않는다. */
@@ -68,6 +73,8 @@ export interface Card {
   suggestions?: CardSuggestion[];
   /** 연구용: 출처 / 링크 */
   source?: string;
+  /** 바로가기 카드: 누르면 열리는 링크나 이 맥의 파일·폴더 */
+  shortcut?: Shortcut;
   /** 플래시카드 복습 상태 (라이트너 상자 방식) */
   review?: { box: number; due: string };
   /** 이전 내용 기록 (버전 기록) */
@@ -162,6 +169,10 @@ export interface Settings {
   fontFamily: string;
   fontSize: number;
   edgeDefaults: Record<EdgeKind, EdgeLook>;
+  /** Claude에게 보낼 때: linked = 연결된 카드만 자세히(절약), full = 탭 전체 */
+  contextScope: 'linked' | 'full';
+  /** 구독 방식 모델. 비우면 Claude Code 설정을 따름 */
+  cliModel: string;
   /** 맥 앱: 프로젝트 폴더를 두는 곳(비우면 ~/Documents/Cardboard) */
   dataDir?: string;
 }

@@ -5,6 +5,7 @@ import type { BetaContentBlockParam, BetaToolUnion } from '@anthropic-ai/sdk/res
 import { useApp, CARD_W } from '../store';
 import { PROJECT_TYPES } from '../data/projectTypes';
 import { cardLine } from '../claude/context';
+import { runClaudeCli } from '../claude/cli';
 import { anchorAt, curvePath, nearestPair, samplePath, type Rect } from '../lib/geometry';
 import { isApp, invoke } from '../platform';
 import type { Card, ProjectBundle } from '../types';
@@ -133,10 +134,10 @@ export async function organize(source: Source, mode: Mode, extra: string): Promi
     if (!isApp()) throw new Error('Claude 구독은 맥 앱 전용입니다. 설정에서 API 키를 사용하세요.');
     if (source.kind === 'pdf') {
       const file = await invoke<string>('write_temp_b64', { name: `${Date.now()}-${source.name.replace(/[^\w.가-힣-]/g, '_')}`, b64: source.base64 });
-      return parse(await invoke<string>('claude_cli_file', { system: sys, prompt: `자료: ${source.name}\n\n${ask}`, file }));
+      return parse(await runClaudeCli(sys, `자료: ${source.name}\n\n${ask}`, file));
     }
     if (source.kind === 'link') throw new Error('구독 방식에서는 링크 내용을 먼저 가져와야 합니다');
-    return parse(await invoke<string>('claude_cli', { system: sys, prompt: `자료: ${source.name}\n\n${source.text.slice(0, MAX_TEXT)}\n\n${ask}` }));
+    return parse(await runClaudeCli(sys, `자료: ${source.name}\n\n${source.text.slice(0, MAX_TEXT)}\n\n${ask}`));
   }
 
   if (!s.apiKey.trim()) throw new Error('설정에서 API 키를 입력하세요');

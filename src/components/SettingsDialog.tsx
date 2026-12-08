@@ -17,6 +17,14 @@ const MODELS = [
   { value: 'claude-fable-5-2', label: 'Claude Fable 5.2', hint: '가장 강력 · 비쌈' },
 ];
 
+const CLI_MODELS = [
+  { value: '', label: 'Claude Code 설정 따르기', hint: '터미널에서 쓰는 모델' },
+  { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', hint: '가장 빠르고 가벼움' },
+  { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: '균형' },
+  { value: 'claude-opus-5-5', label: 'Claude Opus 5.5', hint: '정교함' },
+  { value: 'claude-fable-5-2', label: 'Claude Fable 5.2', hint: '가장 강력' },
+];
+
 const FONT_PRESETS = [
   { label: '시스템 기본 (애플 SD 산돌고딕 Neo)', value: SYSTEM_FONT },
   { label: 'Pretendard', value: '"Pretendard", ' + SYSTEM_FONT },
@@ -190,6 +198,30 @@ function ClaudeTab() {
             <span>{isApp() ? '설치된 Claude Code 사용 · 추가 요금 없음' : '맥 앱 전용'}</span>
           </button>
         </div>
+      </div>
+      <div className="set-group">
+        <Row
+          label="보낼 범위"
+          hint={
+            settings.contextScope === 'full'
+              ? '탭의 모든 카드 내용을 보냅니다. 카드가 많으면 토큰이 몇 배로 듭니다.'
+              : '보내는 카드와 연결된 카드는 내용까지, 같은 탭의 나머지는 제목만 보냅니다.'
+          }
+        >
+          <div className="seg full">
+            <button className={settings.contextScope === 'linked' ? 'on' : ''} onClick={() => set({ contextScope: 'linked' })}>
+              연결된 카드만 (절약)
+            </button>
+            <button className={settings.contextScope === 'full' ? 'on' : ''} onClick={() => set({ contextScope: 'full' })}>
+              탭 전체
+            </button>
+          </div>
+        </Row>
+        {settings.mode === 'cli' && (
+          <Row label="모델" hint="구독 사용량에서 차감됩니다. 큰 모델일수록 빨리 줄어듭니다.">
+            <Select value={settings.cliModel} onChange={(v) => set({ cliModel: v })} options={CLI_MODELS} />
+          </Row>
+        )}
       </div>
       {settings.mode === 'api' && (
         <div className="set-group">

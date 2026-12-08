@@ -29,6 +29,8 @@ import { askClaude } from '../claude/claude';
 import { askConfirm } from './dialogStore';
 import { openImport } from '../import/openImport';
 import { openLinkFinder } from '../claude/openLinkFinder';
+import { openShortcut, createShortcutCard } from '../lib/shortcut';
+import ShortcutDialog from './ShortcutDialog';
 import { isApp, invoke } from '../platform';
 import { PASTELS } from '../lib/color';
 
@@ -118,7 +120,7 @@ function InsertMenu({ at, onPick, onClose }: { at: { x: number; y: number }; onP
 }
 
 /** 아래 도구 막대: 선택 · 손 · 카드 종류들 · 묶음 상자 */
-function Toolbar({ onAddGroup }: { onAddGroup: () => void }) {
+function Toolbar({ onAddGroup, onShortcut }: { onAddGroup: () => void; onShortcut: () => void }) {
   const cats = useApp(useShallow((s) => s.bundle!.project.categories.filter((c) => c.id !== AI_CATEGORY_ID)));
   const tool = useApp((s) => s.tool);
   const setTool = useApp((s) => s.setTool);
@@ -175,6 +177,9 @@ function Toolbar({ onAddGroup }: { onAddGroup: () => void }) {
       <button className="tb" onClick={onAddGroup} title="묶음 상자 (F)">
         <Icon name="frame" />
       </button>
+      <button className="tb" onClick={onShortcut} title="바로가기 (링크·파일) — 주소를 ⌘V로 붙여넣어도 됩니다">
+        <Icon name="link" />
+      </button>
     </div>
   );
 }
@@ -190,7 +195,7 @@ const isTyping = () => {
 type Ctx = { x: number; y: number; flow: { x: number; y: number }; kind: 'cards' | 'pane' | 'edge'; ids?: string[]; id?: string } | null;
 
 /** 오른쪽 클릭 메뉴: 카드(여러 장이면 모두에 적용) · 빈 곳 · 선 */
-function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClose: () => void; onInsert: (flow: { x: number; y: number }, screen: { x: number; y: number }) => void }) {
+function ContextMenu({ ctx, onClose, onInsert, onShortcut }: { ctx: NonNullable<Ctx>; onClose: () => void; onInsert: (flow: { x: number; y: number }, screen: { x: number; y: number }) => void; onShortcut: (flow: { x: number; y: number }) => void }) {
   const app = useApp.getState();
   const bundle = useApp((s) => s.bundle)!;
   const tabId = useApp((s) => s.activeTabId)!;
@@ -218,6 +223,7 @@ function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClos
         {cards.length > 0 && (
           <>
             {cards.length > 1 && <div className="menu-label-row">카드 {cards.length}장</div>}
+            {one?.shortcut && item('link', '바로가기 열기', () => openShortcut(one.shortcut!))}
             {one && item('edit', '바로 쓰기', () => app.setEditing(one.id), '', '더블클릭')}
             {cards.some((c) => c.author === 'user') &&
               item('sparkle', cards.length > 1 ? 'Claude에게 함께 보내기' : 'Claude에게 보내기', () => askClaude(cards.filter((c) => c.author === 'user').map((c) => c.id)))}
@@ -258,6 +264,7 @@ function ContextMenu({ ctx, onClose, onInsert }: { ctx: NonNullable<Ctx>; onClos
           <>
             {item('plus', '카드 추가', () => onInsert(ctx.flow, { x: ctx.x, y: ctx.y }), '', '더블클릭')}
             {item('frame', '묶음 상자 추가', () => app.addGroup(tabId, { title: '', x: ctx.flow.x, y: ctx.flow.y, w: 640, h: 420, color: '#DDD7F4' }), '', 'F')}
+            {item('link', '바로가기 추가', () => onShortcut(ctx.flow))}
             {item('upload', '자료 불러오기', () => openImport())}
           </>
         )}
@@ -581,6 +588,26 @@ export default function Canvas() {
   };
 
   // 사이드바 색인의 카드 → 이 탭에도 배치 / 도구 막대의 카드 종류 → 새 카드
+  const [shortcutAt, setShortcutAt] = useState<{ x: number; y: number } | null>(null);
+  const centerFlow = useCallback(() => {
+    const r = wrapRef.current!.getBoundingClientRect();
+    return screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  }, [screenToFlowPosition]);
+
+  // 캔버스에서 링크 주소를 ⌘V → 바로가기 카드
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping() || document.querySelector('.modal-bg')) return;
+      const text = e.clipboardData?.getData('text/plain').trim() ?? '';
+      if (!/^https?:\/\/\S+$/i.test(text)) return;
+      e.preventDefault();
+      const c = centerFlow();
+      createShortcutCard({ kind: 'url', target: text }, c.x, c.y);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [centerFlow]);
+
   const onDrop = (e: React.DragEvent) => {
     const flow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
     // 파일을 끌어다 놓으면 자료 불러오기
@@ -588,6 +615,13 @@ export default function Canvas() {
     if (dropped) {
       e.preventDefault();
       openImport(dropped);
+      return;
+    }
+    // 브라우저에서 링크를 끌어다 놓으면 바로가기 카드
+    const link = e.dataTransfer.getData('text/uri-list').split('\n').find((l) => /^https?:\/\//i.test(l.trim()));
+    if (link && !e.dataTransfer.getData('application/cardboard-card')) {
+      e.preventDefault();
+      createShortcutCard({ kind: 'url', target: link.trim() }, flow.x, flow.y);
       return;
     }
     const cardId = e.dataTransfer.getData('application/cardboard-card');
@@ -666,9 +700,11 @@ export default function Canvas() {
         />
         <ZoomControls />
       </ReactFlow>
-      <Toolbar onAddGroup={addGroup} />
+      <Toolbar onAddGroup={addGroup} onShortcut={() => setShortcutAt(centerFlow())} />
+      {shortcutAt && <ShortcutDialog at={shortcutAt} onClose={() => setShortcutAt(null)} />}
       {ctx && (
         <ContextMenu
+          onShortcut={setShortcutAt}
           ctx={ctx}
           onClose={() => setCtx(null)}
           onInsert={(flow, screen) => {

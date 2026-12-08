@@ -31,6 +31,8 @@ const DEFAULT_SETTINGS: Settings = {
   fontFamily: SYSTEM_FONT,
   fontSize: 14,
   edgeDefaults: DEFAULT_LOOKS,
+  contextScope: 'linked',
+  cliModel: '',
 };
 
 function loadSettings(): Settings {

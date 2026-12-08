@@ -190,7 +190,7 @@ export function plainText(md: string): string {
 
 const FRONT_KEYS: (keyof Card)[] = [
   'id', 'index', 'aliases', 'title', 'categoryId', 'color', 'fields', 'author', 'sendToClaude',
-  'threadId', 'parentId', 'source', 'suggestions', 'review', 'history', 'createdAt', 'updatedAt',
+  'threadId', 'parentId', 'source', 'shortcut', 'suggestions', 'review', 'history', 'createdAt', 'updatedAt',
 ];
 
 export function cardToFile(card: Card, categoryName: string): string {

@@ -14,6 +14,8 @@ import Icon from './Icon';
 import { askConfirm } from './dialogStore';
 import Select from './Select';
 import { openLinkFinder } from '../claude/openLinkFinder';
+import { openShortcut, toUrl } from '../lib/shortcut';
+import { isApp, revealInFinder } from '../platform';
 
 export default function Inspector() {
   const multi = useApp((s) => s.multiSelected);
@@ -180,6 +182,35 @@ function CardPanel({ id }: { id: string }) {
         />
         {card.aliases.length > 0 && <div className="hint">예전 색인: {card.aliases.join(', ')} (링크는 자동으로 고쳐졌어요)</div>}
 
+        {card.shortcut && (
+          <div className="shortcut-box">
+            <div className="label">{card.shortcut.kind === 'url' ? '링크 바로가기' : '파일 바로가기'}</div>
+            <input
+              key={card.shortcut.target}
+              defaultValue={card.shortcut.target}
+              readOnly={card.shortcut.kind === 'file'}
+              onBlur={(e) => {
+                const url = card.shortcut!.kind === 'url' ? toUrl(e.target.value) : null;
+                if (url && url !== card.shortcut!.target) app.updateCard(id, { shortcut: { kind: 'url', target: url } });
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+            <div className="row">
+              <button className="btn small" onClick={() => openShortcut(card.shortcut!)}>
+                열기
+              </button>
+              {card.shortcut.kind === 'file' && isApp() && (
+                <button className="btn ghost small" onClick={() => revealInFinder(card.shortcut!.target).catch(() => {})}>
+                  Finder에서 보기
+                </button>
+              )}
+              <button className="btn ghost small" onClick={() => app.updateCard(id, { shortcut: undefined })}>
+                바로가기 해제
+              </button>
+            </div>
+          </div>
+        )}
+
         <CardEditor cardId={id} />
 
         {card.author === 'claude' ? (
@@ -223,7 +254,7 @@ function CardPanel({ id }: { id: string }) {
                 <button className="btn primary" disabled={!card.title.trim() && !card.body.trim()} onClick={() => askClaude([id])}>
                   <Icon name="send" size={14} /> 보내기
                 </button>
-                <div className="hint">현재 탭의 카드와 대화 흐름을 함께 보냅니다</div>
+                <div className="hint">{useApp.getState().settings.contextScope === 'full' ? '탭 전체와 대화 흐름을 보냅니다' : '연결된 카드와 대화 흐름을 보냅니다'}</div>
               </>
             )}
           </div>
